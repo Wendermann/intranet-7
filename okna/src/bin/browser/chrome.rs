@@ -1,0 +1,292 @@
+use super::*;
+
+fn tool(ui: &mut Ui, p: Pos2, symbol: &str, tip: &str, on: bool) -> bool {
+    let r = Rect::from_center_size(p, vec2(30., 30.));
+    let response = ui.interact(r, ui.scope_id().with(tip), Sense::click()).on_hover_text(tip);
+    if response.hovered() && on {
+        ui.painter().rect_filled(r, 6, C::from_gray(225));
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    ui.painter().text(
+        p,
+        Align2::CENTER_CENTER,
+        symbol,
+        FontId::proportional(21.),
+        if on { MUTED } else { C::from_gray(182) },
+    );
+    on && response.clicked()
+}
+fn lock(p: &Painter, center: Pos2, color: C) {
+    p.rect_stroke(
+        Rect::from_center_size(center - vec2(0., 3.), vec2(7., 8.)),
+        4,
+        Stroke::new(1.5, color),
+        StrokeKind::Outside,
+    );
+    p.rect_filled(Rect::from_center_size(center + vec2(0., 2.), vec2(12., 9.)), 2, color);
+}
+impl App {
+    pub(super) fn chrome(&mut self, ui: &mut Ui, state: &Value) {
+        let r = ui.max_rect();
+        let w = r.width();
+        let p = ui.painter().clone();
+        let center = |x| r.min + vec2(x, 26.);
+        let drag =
+            ui.interact(Rect::from_min_size(r.min, vec2(w, 52.)), ui.scope_id().with("drag"), Sense::drag());
+        if drag.drag_started() {
+            ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag)
+        }
+        for (i, color) in [C::from_rgb(255, 95, 87), C::from_rgb(255, 189, 46), C::from_rgb(39, 201, 63)]
+            .into_iter()
+            .enumerate()
+        {
+            let pos = center(20. + i as f32 * 21.);
+            let response = ui.interact(
+                Rect::from_center_size(pos, Vec2::splat(17.)),
+                ui.scope_id().with(i),
+                Sense::click(),
+            );
+            p.circle_filled(pos, 6.5, color);
+            if response.hovered() {
+                p.text(pos, Align2::CENTER_CENTER, ["×", "−", "+"][i], FontId::proportional(13.), TEXT);
+            }
+            if response.clicked() {
+                ui.ctx().send_viewport_cmd(match i {
+                    0 => ViewportCommand::Close,
+                    1 => ViewportCommand::Minimized(true),
+                    _ => ViewportCommand::Maximized(!ui.input(|i| i.viewport().maximized.unwrap_or(false))),
+                });
+            }
+        }
+        if tool(ui, center(103.), "◫", "Pasek boczny", true) {
+            self.sidebar ^= true
+        }
+        if tool(ui, center(146.), "❮", "Wstecz", state["back"] == true) {
+            self.command("back")
+        }
+        if tool(ui, center(178.), "❯", "Dalej", state["forward"] == true) {
+            self.command("forward")
+        }
+        let field = Rect::from_center_size(center(w / 2.), vec2((w - 482.).min(644.), 33.));
+        let addr_id = Id::unique("url");
+        let focused = ui.memory(|m| m.has_focus(addr_id));
+        p.rect_filled(field, 9, C::WHITE);
+        p.rect_stroke(
+            field,
+            9,
+            if focused { Stroke::new(2., BLUE) } else { Stroke::new(1., C::from_gray(216)) },
+            StrokeKind::Inside,
+        );
+        let color = match s(&state["secure"]) {
+            "ok" => C::from_rgb(31, 131, 95),
+            "bad" => C::from_rgb(200, 60, 40),
+            _ => MUTED,
+        };
+        let key = center(field.left() + 18.);
+        lock(&p, key, color);
+        if ui
+            .interact(Rect::from_center_size(key, Vec2::splat(26.)), Id::unique("lock"), Sense::click())
+            .on_hover_text("Certyfikat")
+            .clicked()
+        {
+            self.opts.inspector = true;
+            self.tabs.get_mut(&self.active).unwrap().tools.section = 4;
+        }
+        let edit = field.shrink2(vec2(36., 4.));
+        let addr = ui.put(
+            edit,
+            TextEdit::singleline(&mut self.address)
+                .id(addr_id)
+                .frame(Frame::NONE)
+                .font(FontId::proportional(14.))
+                .align(Align2::CENTER_CENTER)
+                .desired_width(edit.width())
+                .hint_text("Wyszukaj lub wpisz adres"),
+        );
+        if self.focus || addr.gained_focus() {
+            addr.request_focus();
+            if let Some(mut st) = TextEdit::load_state(ui.ctx(), addr_id) {
+                st.cursor.set_char_range(Some(text::CCursorRange::select_all_str(self.address.as_str())));
+                TextEdit::store_state(ui.ctx(), addr_id, st);
+            }
+            self.focus = false;
+        }
+        if addr.lost_focus() {
+            if ui.input(|i| i.key_pressed(Key::Enter)) {
+                self.navigate(&self.address.original);
+            } else if ui.input(|i| i.key_pressed(Key::Escape)) {
+                self.address.set(&self.raw)
+            }
+        }
+        let loading = matches!(s(&state["state"]), "resolving" | "connecting");
+        if loading {
+            p.line_segment(
+                [field.left_bottom() + vec2(9., 0.), field.center_bottom()],
+                Stroke::new(2., BLUE),
+            );
+            if tool(ui, center(field.right() - 17.), "×", "Zatrzymaj", true) {
+                self.command("stop")
+            }
+        } else if tool(ui, center(field.right() - 17.), "↻", "Odśwież", true) {
+            self.command("reload")
+        }
+        let muted = self.tabs[&self.active].muted;
+        if tool(ui, center(w - 210.), if muted { "⊘" } else { "♫" }, "Wycisz kartę", true) {
+            self.tabs.get_mut(&self.active).unwrap().muted ^= true;
+        }
+        let device_rect = Rect::from_center_size(center(w - 143.), vec2(94., 30.));
+        ui.scope_builder(
+            UiBuilder::new().max_rect(device_rect).layout(Layout::left_to_right(Align::Center)),
+            |ui| {
+                ComboBox::from_id_salt("device").width(86.).selected_text(s(&state["device"])).show_ui(
+                    ui,
+                    |ui| {
+                        for dev in list(&self.devices) {
+                            let text =
+                                format!("{}  ·  {}  {}", s(&dev["id"]), s(&dev["name"]), s(&dev["address"]));
+                            if ui.selectable_label(state["device"] == dev["id"], text).clicked() {
+                                self.client
+                                    .send(json!({"t":"set_device","tab":self.active,"device":dev["id"]}))
+                            }
+                        }
+                    },
+                );
+            },
+        );
+        let saved = list(&self.library["favorites"]).iter().any(|v| v["url"] == state["url"]);
+        if tool(ui, center(w - 69.), if saved { "★" } else { "☆" }, "Zakładka", !self.raw.is_empty()) {
+            self.client.send(json!({"t":"favorite","url":state["url"],"title":state["title"],"on":!saved}))
+        }
+        if tool(ui, center(w - 26.), "+", "Nowa karta", true) {
+            self.command("new_tab")
+        }
+        let tabs = list(&self.states);
+        let dx = w / tabs.len().max(1) as f32;
+        for (idx, entry) in tabs.iter().enumerate() {
+            let active = id(&entry["id"]) == self.active;
+            let rect = Rect::from_min_size(r.min + vec2(idx as f32 * dx, 52.), vec2(dx, 35.));
+            let resp = ui.interact(rect, Id::unique(("tab", idx)), Sense::click());
+            let close = Rect::from_center_size(rect.left_center() + vec2(17., 0.), Vec2::splat(22.));
+            p.rect_filled(
+                rect,
+                0,
+                if active {
+                    C::WHITE
+                } else if resp.hovered() {
+                    C::from_gray(235)
+                } else {
+                    C::from_rgb(226, 229, 234)
+                },
+            );
+            p.vline(rect.left(), rect.y_range(), Stroke::new(1., C::from_gray(210)));
+            if dx > 60. {
+                p.text(close.center(), Align2::CENTER_CENTER, "×", FontId::proportional(16.), MUTED);
+                let title = if entry["state"] == "dried" {
+                    format!("{} · {}", s(&entry["title"]), s(&entry["status"]))
+                } else {
+                    visible(s(&entry["title"]))
+                };
+                p.with_clip_rect(rect.shrink2(vec2(30., 0.))).text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    title,
+                    FontId::proportional(13.),
+                    if active { TEXT } else { MUTED },
+                );
+            }
+            if resp.clicked() {
+                let action = if dx > 60. && resp.interact_pointer_pos().is_some_and(|pt| close.contains(pt)) {
+                    "close_tab"
+                } else {
+                    "activate"
+                };
+                self.client.send(json!({"t":action,"tab":entry["id"]}))
+            }
+        }
+        p.hline(r.x_range(), r.top() + 52., Stroke::new(1., C::from_gray(214)));
+        ui.allocate_rect(r, Sense::hover());
+    }
+    pub(super) fn side(&mut self, ui: &mut Ui) {
+        Panel::left("library").default_size(227.).show(ui, |ui| {
+            ScrollArea::vertical().show(ui, |ui| {
+                for (k, title) in [("favorites", "Zakładki"), ("history", "Historia")] {
+                    ui.add_space(12.);
+                    ui.heading(title);
+                    ui.add_space(6.);
+                    for item in list(&self.library[k]) {
+                        let url = s(&item["url"]);
+                        if ui
+                            .selectable_label(url == self.raw, visible(s(&item["title"])))
+                            .on_hover_text(visible(url))
+                            .clicked()
+                        {
+                            self.navigate(url)
+                        }
+                    }
+                    if list(&self.library[k]).is_empty() {
+                        ui.weak("Brak wpisów");
+                    }
+                }
+                ui.add_space(10.);
+                if ui.button("Wyczyść historię").clicked() {
+                    self.command("clear_history")
+                }
+            });
+        });
+    }
+    pub(super) fn dialog(&mut self, ctx: &Context) {
+        let tab = self.tabs.get_mut(&self.active).unwrap();
+        let Some(q) = tab.questions.front() else { return };
+        let kind = s(&q["kind"]);
+        let name = kind == "name";
+        let mut answer = None;
+        Modal::new(Id::unique(("pytanie", id(&q["id"]))))
+            .frame(Frame::NONE.fill(C::WHITE).inner_margin(26).corner_radius(16))
+            .show(ctx, |ui| {
+                ui.set_width(390.);
+                ui.heading(if name { "Zaufać tej nazwie?" } else { "Wiadomość ze strony" });
+                ui.add_space(12.);
+                if name {
+                    ui.label(format!("Urządzenie „{}” proponuje powiązanie:", visible(s(&q["from"]))));
+                    ui.add_space(8.);
+                    ui.label(
+                        RichText::new(format!("{}   →   {}", visible(s(&q["word"])), s(&q["address"])))
+                            .size(20.)
+                            .color(BLUE),
+                    );
+                    if !q["current"].is_null() {
+                        ui.label(format!("Wcześniej: {}", s(&q["current"])));
+                    }
+                    ui.add_space(8.);
+                    ui.label("Po akceptacji ta nazwa będzie prowadzić do podanego adresu.");
+                } else {
+                    ui.label(s(&q["message"]));
+                }
+                if kind == "prompt" {
+                    ui.text_edit_singleline(tab.prompt.get_or_insert_with(|| s(&q["default"]).to_owned()));
+                }
+                ui.add_space(18.);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let yes = if name { "Akceptuj" } else { "OK" };
+                    if ui
+                        .add_sized([106., 32.], Button::new(RichText::new(yes).color(C::WHITE)).fill(BLUE))
+                        .clicked()
+                    {
+                        answer = Some(if kind == "prompt" { json!(&tab.prompt) } else { json!(true) });
+                    }
+                    if kind != "alert"
+                        && ui
+                            .add_sized([94., 32.], Button::new(if name { "Odrzuć" } else { "Anuluj" }))
+                            .clicked()
+                    {
+                        answer = Some(if kind == "prompt" { Value::Null } else { json!(false) });
+                    }
+                });
+            });
+        if let Some(value) = answer {
+            self.client.send(json!({"t":"answer","id":q["id"],"value":value}));
+            tab.questions.pop_front();
+            tab.prompt = None;
+        }
+    }
+}

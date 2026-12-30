@@ -50,35 +50,107 @@ canvas audio hr br code pre blockquote progress marquee`. Nieznany znacznik = ja
 ### Kodek S7
 Dwa piksele (cyfry 0–6) na znak: `ABC…XYZabc…w` (49 znaków), indeks = a*7+b, wierszami. Nieparzysta liczba: dopełnienie 0.
 
-## Pseudo-Rust (styl) – cele, szczegóły ustala wykonawca okien i dopisuje je tutaj
-Styl to **samodzielny program renderujący**, całkowicie niezależny od CSS. Własność z Rusta ma w nim prawdziwe
-znaczenie: program dostaje stronę na własność i wystawia jej elementy na scenę. Działa co klatkę, więc animacja to
-zwykły kod. Szkic kierunku:
+## Pseudo-Rust (styl)
+To program odgrywany od początku co klatkę. Dostaje na własność `page` (body), pożycza scenę
+i może zużyć każdy eksponat tylko raz. Nie ma selektorów, kaskady, dziedziczenia ani modelu pudełkowego.
+W NODE nie ma `st`, w Ruby nie ma `el.style`; zmieniaj atrybuty w DOM, np. `node['phase'] = 2`.
+Cały działający program składający długi tekst:
+
 ```rust
 use stage::*;
 fn render(page: Page, stage: &mut Stage) {
-    let night = Ink::rgb(12, 20, 44);
-    stage.flood(&night);
+    let ink = Ink::rgb(29, 40, 73);
+    stage.flood(Ink::rgb(255, 249, 230));
+    let x = max(24, (stage.w()-680)/2);
+    let mut y = 45;
     for (i, el) in page.into_iter().enumerate() {
+        let mut pen = 19;
         match el {
-            Title(t) => stage.carve(t, Arc::new(220.0)),
-            Button(b) if b.touched() => stage.strike(b, Heptagon::new(60.0)),
-            other => stage.ring(90.0 + 34.0 * i as f32).set(other),
+            "h1" => { pen = 37; }
+            "p" if el.attr("voice") == "aside" => { pen = 16; }
+            _ => {}
         }
+        y = y + stage.read(el, x, y, pen, stage.w()-2*x, ink) + 14;
     }
 }
 ```
-- Zakazane: struktura `Css`, selektory, kaskada, dziedziczenie, pseudoklasy, model pudełkowy
-  (padding/margin/border/display) i nazwy własności z CSS. W DOM nie ma `el.style`; Ruby wpływa na wygląd przez
-  atrybuty elementu, które program stylu odczytuje.
-- Element wystawiony dwa razy = E0382. Niewystawiony = nierysowany, z ostrzeżeniem w konsoli inspektora.
-  Odbicie lub cień elementu przez pożyczkę `&`.
-- Elementy rozpoznaje `match` ze strażnikami. Stan (mysz, czas, wiek, kółko, rozmiar okna) przez wywołania.
-- Diagnostyka w formacie rustc, po polsku: E0382, E0384, E0499, E0502, E0596, E0425, E0599, E0308. Odrzucony program
-  = strona pokazana jako goły YAML (pismo maszynowe, wcięcia według drzewa).
-- Słownik sceny fizyczny (tusz, rycie, orbity, warstwy, nici, soczewki), nie webowy, ograniczony do tego, co potrzebne.
-- Limit kroków na klatkę, żeby program strony nie zawiesił okna.
-- W NODE nie ma pola `st`.
+
+### Składnia i własność
+- Nagłówek jak wyżej, `use stage::*;` opcjonalne. Jedna funkcja. Komentarze `//`. Instrukcje kończ `;`,
+  bloki klamrą. Napisy UTF-8 w `"..."`, ucieczki `\n`, `\"`, `\\`. Liczby dziesiętne (jeden typ f32,
+  np. `0.5`, bez `as`). Logiczne `true`, `false`. Tusz, napis, liczba i wartość logiczna są kopiowalne.
+- `let a = 3; let mut b = a; b = b+1;` Typ wynika z wartości; nie przesłaniaj nazw. W kolejności od
+  najsilniejszych: nawiasy, `-` i `!` jednoargumentowe, `* / %`, `+ -`, `< <= > >=`, `== !=`, `&&`, `||`.
+  Funkcje liczbowe `sin(t)`, `cos(t)`, `abs(x)`, `sqrt(x)`, `floor(x)`, `min(a,b)`, `max(a,b)`, `atan2(y,x)`.
+- `if i%2 == 0 { ... } else { ... }` (else opcjonalne). `for j in 0..7 { ... }` liczy od zera bez górnego
+  końca. `match el { "button" if el.touched() => { ... } _ => { ... } }` sprawdza **tag**, pierwsze
+  pasujące ramię wygrywa, `_` pasuje zawsze. Przecinki między ramionami opcjonalne. Sam test nie przenosi.
+- `for (i, mut el) in page.into_iter().enumerate() { ... }` zużywa stronę, odwiedza jej bezpośrednie
+  dzieci (od zera); `mut` opcjonalne. W ramieniu `"section"` można rozpakować dalej:
+  `for (j, part) in el.into_iter().enumerate() { stage.place(part, 90, 60+j*40, 18, ink); }`.
+  To zużywa `el`. Alternatywa: wystawić całość jako jeden tekst z odnośnikami.
+- `let moved = el;` przekazuje własność. `stage.place(&el, 102, 82, 20, shadow);` rysuje nieaktywną
+  kopię, potem `stage.place(el, 100, 80, 20, ink);` zużywa oryginał. `let echo = &el;` trzyma pożyczkę
+  do końca bloku; wiele wspólnych albo jedna wyłączna. `stage.tint(&mut el, ink);` barwi element
+  dla `place`/`read` do końca klatki (wymaga `mut el`). Można też `let brush = &mut el; stage.tint(brush, ink);`
+  wewnątrz grupy. Argumenty liczą się od lewej: pobierz np. `let age = el.age();` **przed** oddaniem `el`.
+  Checker analizuje również pominięte gałęzie i powtórzenia pętli. Niewystawiony element nie pojawia
+  się sam; ostrzeżenie trafia do konsoli. Stan trwały przechowuj w Ruby.
+
+### Słownik sceny
+Współrzędne lokalne w punktach ekranu, początek w lewym górnym rogu, Y w dół, kąty w radianach
+zgodnie z zegarem (0 w prawo). Kolejność malowania jak w programie, z wyjątkiem nici `tie` i lupy.
+W przykładach `ink`, `shadow` to tusze, `el` to element, `t` to czas. Każde użycie właściciela
+jest osobnym przykładem, nie wywołuj wszystkich na jednym elemencie.
+
+| Wyrażenie lub instrukcja | Znaczenie |
+| --- | --- |
+| `let ink = Ink::rgb(20,40,70);` | Czerwony, zielony, niebieski 0–255. |
+| `let shadow = Ink::rgba(0,0,0,90);` | Czwarta liczba: krycie 0–255. |
+| `stage.flood(ink);` | Zalanie całej sceny; działa też `stage.flood(&ink);`. |
+| `stage.dots(24,1,ink);` | Powtarzalny raster: odstęp, promień, tusz. Inne wzory składaj pętlami. |
+| `stage.disc(30,40,15,ink);` | Pełne koło: środek, promień. |
+| `stage.ring(30,40,15,2,ink);` | Okrąg: środek, promień, grubość. |
+| `stage.polygon(30,40,15,7,ink);` | Wielokąt foremny: środek, promień, liczba boków 3–96. |
+| `stage.star(30,40,15,5,0.4,ink);` | Gwiazda: środek, promień, liczba ramion, stosunek promieni. |
+| `stage.rock(30,40,15,11,2,ink);` | Bryła o nieregularnym obrysie: środek, promień, liczba wierzchołków, faza deformacji. |
+| `stage.thread(0,0,70,40,2,ink);` | Nić od x1,y1 do x2,y2 o grubości 2. |
+| `stage.tie("sun","moon",1,ink);` | Nić między punktami wystawienia dwóch oryginałów z id w DOM, również w różnych grupach. Po rysowaniu, brak końca = pomiń. |
+| `stage.group(300,250,t,1.2) { ... }` | Przenieś początek, obróć o t i powiększ 1,2 razy. Grupy można zagnieżdżać. |
+| `stage.orbit(120,t) { ... }` | Przesuń początek po okręgu: promień, kąt. Nie obraca eksponatów. |
+| `stage.depth(-0.5) { ... }` | Paralaksa od myszy i przesuwania płaszczyzny; 0 neutralne, ujemne dla tła. |
+| `stage.lens(200,150,60,2);` | Kwadratowa lupa: środek, połowa boku, powiększenie 1–6. Ostatnia wygrywa; działa także trafianie. |
+| `stage.note("Północ",70,50,16,ink);` | Napis bez DOM, środek x,y, wielkość pisma, tusz. |
+| `stage.place(el,70,50,16,ink);` | Wystaw element na środku x,y. Rozpoznaje instrumenty DOM poniżej. |
+| `let dy = stage.read(el,20,40,18,580,ink);` | Składaj od lewego górnego x,y, pismo 18, długość wiersza 580, zwraca zajętą wysokość. |
+| `stage.arc(el,300,250,24,130,-1.57,ink);` | Tekst po okręgu: środek, pismo, promień, kąt środka napisu. |
+| `stage.spiral(el,300,250,18,50,0,32,ink);` | Środek, pismo, promień startowy, kąt startowy, przyrost promienia na obrót. |
+| `stage.wave(el,300,250,20,9,180,t,ink);` | Środek, pismo, amplituda, długość fali, faza. |
+
+Odczyty: `stage.w()`, `stage.h()` to rozmiary dostępnego obszaru; `stage.mouse_x()`, `stage.mouse_y()`
+to mysz w bieżącej grupie. `stage.wheel()` sumuje pionowe obroty w punktach. Przeciągaj płaszczyznę
+lub użyj Shift i kółka; bez programu wystarczy samo kółko. `let t = stage.time();` to sekundy karty,
+`el.age()` sekundy od pierwszego pojawienia się w DOM, `el.touched()` wskazanie w poprzedniej klatce.
+`el.tag()` i `el.id()` zwracają napisy, `el.attr("voice")` napis (brak = pusty), `el.number("phase")`
+liczbę (brak lub niepoprawna = 0). Animacja: `stage.group(200,100,sin(t)*0.1,1) { stage.place(el,0,0,18,ink); }`.
+
+`place` i `read` wybierają instrument po tagu. Przykłady w formacie pliku YAML:
+- `{tag: p, children: ["Idź ", {tag: a, href: "> proba me izbi", text: "tutaj"}, " albo zostań."]}`.
+  Także `br` łamie wiersz; zwykłe znaczniki tekstowe składają tekst potomków. `arc`, `spiral`, `wave`
+  używają tego samego tekstu i przypisują trafienia do liter. Kontrolki zagnieżdżone wystaw osobno.
+- `{tag: button, text: Dalej, on_click: "alert('Hej')"}`, `{tag: input, placeholder: Imię}`,
+  `{tag: textarea, value: "List"}`, `{tag: input, type: range, min: 0, max: 7, value: 3}`,
+  `{tag: input, type: checkbox, value: false}`, `{tag: progress, value: 0.4}`.
+- `{tag: img, w: 2, h: 1, pixels: "G", scale: 16}`, `{tag: canvas, w: 80, h: 50, scale: 4}`,
+  `{tag: video, w: 160, h: 90, scale: 3}`. `frame` aktualizuje piksele S7; próbki najbliższe, bez rozmycia.
+
+Diagnostyka `error[Exxxx]` wskazuje wiersz źródła i zawiera polską podpowiedź. E0001 składnia,
+E0765 niedomknięty napis, E0382 użycie po przeniesieniu, E0384 ponowne przypisanie, E0499 druga
+wyłączna pożyczka, E0502 konflikt pożyczek, E0596 brak `mut`, E0425 nieznana nazwa, E0599 nieznana
+metoda, E0308 typ lub liczba argumentów. E0080: przekroczenie budżetu lub wynik nieskończony.
+Limity: 20 000 tokenów, 40 poziomów składni, 30 000 kroków na przebieg (lupa wykonuje drugi),
+60 000 znaków i kropek rastra na przebieg. Odrzucenie = diagnostyka i wcięty YAML zamiast sceny;
+puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/proba/proba.rs`.
 
 ## Rdzeń → tracer
 - `topology` `{file,devices:[DEV],links:[LINK]}` po każdej zmianie

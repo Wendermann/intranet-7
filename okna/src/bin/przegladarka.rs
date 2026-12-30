@@ -1,1 +1,323 @@
-fn main(){}
+use eframe::egui::*;
+#[path = "browser/address.rs"]
+mod address;
+use address::{Address, visible};
+use okna::{Client, id, list, page::Page, s};
+use serde_json::{Value, json};
+use std::{
+    collections::{HashMap, VecDeque},
+    time::{Duration, Instant},
+};
+#[path = "browser/chrome.rs"]
+mod chrome;
+#[path = "browser/inspector.rs"]
+mod inspector;
+#[path = "browser/start.rs"]
+mod start;
+use Color32 as C;
+use inspector::Inspector;
+const BLUE: C = C::from_rgb(23, 111, 222);
+const TEXT: C = C::from_rgb(39, 49, 70);
+const MUTED: C = C::from_rgb(89, 101, 123);
+
+#[derive(Default)]
+struct Options {
+    device: Option<String>,
+    url: Option<String>,
+    shot: Option<String>,
+    after: f32,
+    clicks: VecDeque<(f32, Pos2)>,
+    release: Option<Pos2>,
+    inspector: bool,
+}
+impl Options {
+    fn parse() -> Self {
+        let mut o = Self { after: 2., ..Default::default() };
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            let mut next = || args.next().expect("brak argumentu");
+            match arg.as_str() {
+                "--device" => o.device = Some(next()),
+                "--url" => o.url = Some(next()),
+                "--shot" => o.shot = Some(next()),
+                "--after" => o.after = next().parse().expect("oczekiwano sekund"),
+                "--inspector" => o.inspector = true,
+                "--click" => {
+                    let arg = next();
+                    let (xy, t) = arg.split_once('@').expect("X,Y@SEKUNDY");
+                    let (x, y) = xy.split_once(',').expect("X,Y");
+                    o.clicks.push_back((t.parse().unwrap(), pos2(x.parse().unwrap(), y.parse().unwrap())));
+                }
+                _ => {
+                    eprintln!(
+                        "przegladarka [--device ID] [--url URL] [--inspector] [--shot PLIK.png --after SEKUNDY] [--click X,Y@SEKUNDY]"
+                    );
+                    std::process::exit(2)
+                }
+            }
+        }
+        o.clicks.make_contiguous().sort_by(|a, b| a.0.total_cmp(&b.0));
+        o
+    }
+}
+#[derive(Default)]
+struct Tab {
+    page: Page,
+    tools: Inspector,
+    muted: bool,
+    questions: VecDeque<Value>,
+    prompt: Option<String>,
+}
+struct App {
+    client: Client,
+    opts: Options,
+    start: Instant,
+    active: u64,
+    states: Value,
+    tabs: HashMap<u64, Tab>,
+    devices: Value,
+    library: Value,
+    sidebar: bool,
+    focus: bool,
+    address: Address,
+    raw: String,
+    disconnected: bool,
+    playing: bool,
+}
+impl App {
+    fn new(ctx: &Context, mut opts: Options) -> Self {
+        okna::theme(ctx);
+        let client = Client::connect("browser", opts.device.take());
+        Self {
+            client,
+            opts,
+            start: Instant::now(),
+            active: 0,
+            states: Value::Null,
+            tabs: HashMap::new(),
+            devices: Value::Null,
+            library: Value::Null,
+            sidebar: false,
+            focus: false,
+            address: Address::default(),
+            raw: String::new(),
+            disconnected: false,
+            playing: true,
+        }
+    }
+    fn current(&self) -> &Value {
+        list(&self.states).iter().find(|x| id(&x["id"]) == self.active).unwrap_or(&Value::Null)
+    }
+    fn command(&self, t: &str) {
+        self.client.send(json!({"t":t,"tab":self.active}))
+    }
+    fn navigate(&self, url: &str) {
+        self.client.send(json!({"t":"navigate","tab":self.active,"url":url}))
+    }
+    fn receive(&mut self, ctx: &Context, msg: Value) {
+        let key = id(&msg["tab"]);
+        match s(&msg["t"]) {
+            "devices" => self.devices = msg["devices"].clone(),
+            "library" => self.library = msg,
+            "sim" => self.playing = msg["playing"] == true,
+            "disconnected" => self.disconnected = true,
+            "tabs" => {
+                let prev = self.active;
+                self.active = id(&msg["active"]);
+                let previous = std::mem::replace(&mut self.states, msg["tabs"].clone());
+                self.tabs.retain(|k, _| list(&self.states).iter().any(|x| id(&x["id"]) == *k));
+                for x in list(&self.states) {
+                    let tab = self.tabs.entry(id(&x["id"])).or_default();
+                    let old = list(&previous).iter().find(|p| p["id"] == x["id"]);
+                    // audio_stop może pochodzić z Ruby bez nawigacji.
+                    if matches!(s(&x["state"]), "resolving" | "start" | "error")
+                        && old.is_some_and(|p| p["state"] != x["state"] || p["url"] != x["url"])
+                    {
+                        tab.questions.clear();
+                        tab.prompt = None;
+                        tab.page = Page::default();
+                        tab.tools.reset();
+                    }
+                }
+                let url = s(&self.current()["url"]).to_owned();
+                if prev != self.active || self.raw != url {
+                    self.raw = url;
+                    self.address.set(&self.raw);
+                }
+                if let Some(url) = self.opts.url.take() {
+                    self.navigate(&url)
+                }
+            }
+            _ => {
+                let Some(tab) = self.tabs.get_mut(&key) else { return };
+                match s(&msg["t"]) {
+                    "ask" => tab.questions.push_back(msg),
+                    "console" | "doc" | "sources" => tab.tools.receive(msg),
+                    _ => tab.page.receive(ctx, &self.client, &msg),
+                }
+            }
+        }
+    }
+    fn shortcuts(&mut self, ctx: &Context) {
+        let key = |modifiers, key| ctx.input_mut(|i| i.consume_key(modifiers, key));
+        for (k, cmd) in [(Key::T, "new_tab"), (Key::W, "close_tab"), (Key::R, "reload")] {
+            if key(Modifiers::CTRL, k) {
+                self.command(cmd)
+            }
+        }
+        if key(Modifiers::CTRL, Key::L) {
+            self.focus = true
+        }
+        if key(Modifiers::ALT, Key::ArrowLeft) {
+            self.command("back")
+        }
+        if key(Modifiers::ALT, Key::ArrowRight) {
+            self.command("forward")
+        }
+        if key(Modifiers::NONE, Key::F12) {
+            self.opts.inspector ^= true
+        }
+    }
+    fn content(&mut self, ui: &mut Ui, state: &Value) {
+        let status = s(&state["status"]);
+        let tab = self.tabs.get_mut(&self.active).unwrap();
+        match s(&state["state"]) {
+            "start" => self.home(ui),
+            "streaming" | "dried" if !tab.page.root.is_null() => {
+                tab.page.view.selected =
+                    if self.opts.inspector && tab.tools.section == 0 { tab.tools.selected } else { 0 };
+                tab.page.show(ui, &self.client, self.active, !tab.questions.is_empty());
+            }
+            other => {
+                ui.add_space(ui.available_height() * 0.33);
+                ui.vertical_centered(|ui| {
+                    if other == "error" || other == "dried" {
+                        ui.label(RichText::new("⚠").size(42.).color(C::from_rgb(195, 85, 34)));
+                        ui.label(RichText::new(status).size(23.));
+                        if state["secure"] == "bad" {
+                            ui.label(visible(s(&state["cert"]["note"])));
+                            if ui.button("Kontynuuj mimo ryzyka").clicked() {
+                                self.command("continue_insecure")
+                            }
+                            if ui.button("Wróć").clicked() {
+                                self.command("back")
+                            }
+                        } else if ui.button("Spróbuj ponownie").clicked() {
+                            self.command("reload")
+                        }
+                    } else {
+                        ui.spinner();
+                        ui.label(status);
+                    }
+                });
+            }
+        }
+    }
+}
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, _: &Context, input: &mut RawInput) {
+        let elapsed = self.start.elapsed().as_secs_f32();
+        let (pos, pressed) = if let Some(p) = self.opts.release.take() {
+            (p, false)
+        } else if self.opts.clicks.front().is_some_and(|x| elapsed >= x.0) {
+            let p = self.opts.clicks.pop_front().unwrap().1;
+            self.opts.release = Some(p);
+            (p, true)
+        } else {
+            return;
+        };
+        input.events.push(Event::PointerMoved(pos));
+        input.events.push(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        ctx.request_repaint_after(Duration::from_millis(16));
+        if self.playing {
+            let dt = ctx.input(|i| i.stable_dt);
+            for tab in self.tabs.values_mut() {
+                tab.page.view.time += dt;
+            }
+        }
+        for _ in 0..512 {
+            match self.client.rx.try_recv() {
+                Ok(msg) => self.receive(&ctx, msg),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.disconnected = true;
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        if self.tabs.contains_key(&self.active) {
+            if self.tabs[&self.active].questions.is_empty() {
+                self.shortcuts(&ctx)
+            }
+            let state = self.current().clone();
+            Panel::top("belka")
+                .exact_size(87.)
+                .frame(Frame::NONE.fill(C::from_rgb(244, 245, 247)))
+                .show(ui, |ui| self.chrome(ui, &state));
+            if self.sidebar {
+                self.side(ui)
+            }
+            if self.opts.inspector {
+                let tab = self.tabs.get_mut(&self.active).unwrap();
+                tab.tools.show(ui, &self.client, &state, &tab.page, &mut self.opts.inspector);
+            }
+            CentralPanel::default().frame(Frame::NONE.fill(C::WHITE)).show(ui, |ui| self.content(ui, &state));
+            self.dialog(&ctx);
+        } else {
+            CentralPanel::default().show(ui, |ui| {
+                ui.add_space(ui.available_height() * 0.42);
+                ui.vertical_centered(|ui| {
+                    ui.spinner();
+                    ui.label("Łączenie z rdzeniem…");
+                });
+            });
+        }
+        if self.disconnected {
+            Modal::new(Id::unique("offline")).show(&ctx, |ui| {
+                ui.heading("Brak połączenia z rdzeniem");
+                if ui.button("Zamknij").clicked() {
+                    ctx.send_viewport_cmd(ViewportCommand::Close)
+                }
+            });
+        }
+        if self.start.elapsed().as_secs_f32() >= self.opts.after
+            && let Some(path) = self.opts.shot.take()
+        {
+            let done = ctx.clone();
+            ctx.request_screenshot(move |img| {
+                if let Some(dir) = std::path::Path::new(&path).parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let file = std::fs::File::create(path).expect("nie można zapisać zrzutu");
+                let mut encoder = png::Encoder::new(file, img.width() as u32, img.height() as u32);
+                encoder.set_color(png::ColorType::Rgba);
+                encoder.write_header().unwrap().write_image_data(img.as_raw()).unwrap();
+                done.send_viewport_cmd(ViewportCommand::Close);
+            });
+        }
+    }
+}
+fn main() -> eframe::Result {
+    let opts = Options::parse();
+    let viewport = ViewportBuilder::default()
+        .with_inner_size([1280., 800.])
+        .with_min_inner_size([780., 520.])
+        .with_decorations(false);
+    eframe::run_native(
+        "Intranet 7",
+        eframe::NativeOptions { viewport, ..Default::default() },
+        Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, opts)))),
+    )
+}
+#[test]
+fn url_markers() {
+    assert_eq!(visible("> a\u{a0}\u{202e}\t b"), "> a⟨U+00A0⟩⟨U+202E⟩⟨U+0009⟩ b")
+}
