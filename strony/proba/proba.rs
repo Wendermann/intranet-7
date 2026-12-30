@@ -14,12 +14,6 @@ fn render(page: Page, stage: &mut Stage) {
     }
     stage.group(stage.w()/2, stage.h()/2, 0, scale) {
         let phase = t * 1.7 + stage.wheel() / 120;
-        let gain = 1 + min(1, abs(stage.mouse_y()) / 300);
-        for j in 0..171 {
-            let x = (j - 85) * 9;
-            let h = 3 + gain * (16 + 11*cos(x/35)) * (1 + sin(x/19 + phase));
-            stage.thread(x, -h, x, h, 3, wire);
-        }
         stage.disc(0, 0, 241, night);
         stage.ring(0, 0, 238, 1, wire);
         stage.ring(0, 0, 216, 2, gold);
@@ -40,16 +34,8 @@ fn render(page: Page, stage: &mut Stage) {
                 }
             }
         }
-        for j in 0..4 {
-            stage.ring(0, 0, 94 + 8*j + 3*sin(phase+j), 1, wire);
-        }
-        for j in 0..11 {
-            let x = j*8 - 40;
-            let h = 4 + (1+cos(x/17)) * (4+3*sin(phase+x));
-            stage.thread(x, -51-h, x, -51+h, 3, mint);
-        }
         stage.note("I N T R A N E T    /    7", 0, -311, 14, mint);
-        stage.note("Obróć kółkiem, żeby przesunąć falę", 0, 309, 16, paper);
+        stage.note("Stuknij, żeby zagrać we wszystkich kartach. Wycisz głośnikiem na karcie.", 0, 309, 16, paper);
         for (i, el) in page.into_iter().enumerate() {
             match el {
                 "h1" => {
@@ -64,10 +50,28 @@ fn render(page: Page, stage: &mut Stage) {
                     stage.place(&el, 0, 11, 19, night);
                     stage.place(el, 0, 6, 19, gold);
                 }
-                _ => {
+                "p" => {
                     let age = el.age();
+                    let pulse = sqrt(el.number("gain")) * max(0, 1-age/0.85);
+                    let pitch = el.number("pitch") / 60;
+                    for j in 0..171 {
+                        let x = (j - 85) * 9;
+                        if abs(x) > 241 {
+                            let h = 3 + pulse * (24 + 18*cos(x/35)) * (1 + sin(x*pitch/19 + phase));
+                            stage.thread(x, -h, x, h, 3, wire);
+                        }
+                    }
+                    for j in 0..4 {
+                        stage.ring(0, 0, 94 + 8*j + pulse*(10+6*sin(phase+j*pitch)), 1+pulse, wire);
+                    }
+                    for j in 0..11 {
+                        let x = j*8 - 40;
+                        let h = 3 + pulse*(1+cos(x/17)) * (7+5*sin(phase+x*pitch));
+                        stage.thread(x, -51-h, x, -51+h, 3, mint);
+                    }
                     stage.wave(el, 0, 150, 21, 5, 205, age, mint);
                 }
+                _ => { stage.place(el, 0, 150, 16, mint); }
             }
         }
     }

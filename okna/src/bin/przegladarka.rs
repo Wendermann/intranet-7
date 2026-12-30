@@ -73,6 +73,7 @@ struct Tab {
     page: Page,
     tools: Inspector,
     muted: bool,
+    audible_until: Option<Instant>,
     questions: VecDeque<Value>,
     prompt: Option<String>,
 }
@@ -92,6 +93,8 @@ struct App {
     suggestions: search::Suggestions,
     raw: String,
     disconnected: bool,
+    restore: Value,
+    restore_muted: bool,
     playing: bool,
 }
 impl App {
@@ -100,7 +103,7 @@ impl App {
         let client = Client::connect(ctx, "browser", opts.device.take());
         Self {
             client,
-            audio: okna::audio::Audio::new(),
+            audio: okna::audio::Audio::new(ctx),
             opts,
             start: Instant::now(),
             active: 0,
@@ -114,6 +117,8 @@ impl App {
             suggestions: Default::default(),
             raw: String::new(),
             disconnected: false,
+            restore: Value::Null,
+            restore_muted: false,
             playing: true,
         }
     }
@@ -138,16 +143,25 @@ impl App {
                 self.playing = msg["playing"] == true;
                 self.audio.send(msg);
             }
-            "notes" | "audio_stop" => self.audio.send(msg),
+            "notes" => self.audio.send(msg),
+            "audio_stop" => {
+                if let Some(tab) = self.tabs.get_mut(&key) {
+                    tab.audible_until = None;
+                }
+                self.audio.send(msg)
+            }
             "disconnected" => {
                 if !self.disconnected {
                     let url = s(&self.current()["url"]).to_owned();
+                    self.restore = self.current()["target"].clone();
+                    self.restore_muted = self.tabs.get(&self.active).is_some_and(|tab| tab.muted);
                     self.opts.device = self.current()["device"].as_str().map(str::to_owned);
                     if !url.is_empty() {
                         self.opts.url = Some(url);
                     }
                     for tab in self.tabs.keys() {
                         self.audio.send(json!({"t":"audio_stop","tab":tab}));
+                        self.audio.send(json!({"t":"mute","tab":tab,"on":false}));
                     }
                     self.tabs.clear();
                     self.states = Value::Null;
@@ -198,7 +212,17 @@ impl App {
                     self.client.send(json!({"t":"set_device","tab":self.active,"device":device}));
                 }
                 if let Some(url) = self.opts.url.take() {
-                    self.navigate(&url)
+                    if std::mem::take(&mut self.restore_muted) {
+                        self.tabs.get_mut(&self.active).unwrap().muted = true;
+                        self.audio.send(json!({"t":"mute","tab":self.active,"on":true}));
+                    }
+                    if self.restore.is_null() {
+                        self.navigate(&url)
+                    } else {
+                        self.client.send(
+                            json!({"t":"restore","tab":self.active,"url":url,"target":self.restore.take()}),
+                        )
+                    }
                 }
             }
             _ => {
@@ -355,6 +379,14 @@ impl eframe::App for App {
             if self.opts.inspector {
                 let tab = self.tabs.get_mut(&self.active).unwrap();
                 tab.tools.show(ui, &self.client, &state, &tab.page, &mut self.opts.inspector);
+            }
+            if self.audio.failed() {
+                Panel::bottom("audio_error").show(ui, |ui| {
+                    ui.colored_label(
+                        C::from_rgb(155, 56, 24),
+                        "Nie można otworzyć wyjścia dźwięku. Ponowię próbę przy następnej nucie.",
+                    );
+                });
             }
             CentralPanel::default().frame(Frame::NONE.fill(C::WHITE)).show(ui, |ui| self.content(ui, &state));
             if self.playing && self.tabs[&self.active].page.view.animated.get() {

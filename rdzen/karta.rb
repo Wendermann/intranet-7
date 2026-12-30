@@ -15,6 +15,7 @@ class Tab
     @state = {id:,device:,title: 'Nowa karta',url: '',state: 'start',status: 'Gotowe',
               secure: 'none',cert: nil,back: false,forward: false,bytes: 0,docs: 0}
     @urls,@states,@index,@rev,@generation = [''],[nil],0,0,0
+    @targets = []
     @last_dom = -100
     @source = @core.tab_address(device,id)
   end
@@ -58,9 +59,12 @@ class Tab
       @index += 1
       urls.slice!(@index..)
       @states.slice!(@index..)
+      @targets.slice!(@index..)
     end
     urls[@index] = url
     @states[@index] = data unless mode == :reload
+    @targets[@index] = nil unless mode == :reload
+    state[:target] = @targets[@index]
     state.merge!(url:,back: @index > 0,forward: @index < urls.size-1)
     @client.tabs
   end
@@ -70,7 +74,7 @@ class Tab
     navigate(urls[@index],:reload)
   end
 
-  def navigate(url,mode = :push,hard: false)
+  def navigate(url,mode = :push,hard: false,target: nil)
     close
     @hard = hard
     raise 'Niepoprawny URL' unless url.is_a?(String)
@@ -83,10 +87,16 @@ class Tab
     @source = @core.tab_address(state[:device], state[:id])
     return fail_page('Urządzenie nie jest podłączone') unless source
     status('resolving','Rozpoznawanie nazwy')
+    @core.refresh if @core.catalog.refresh_files
     return search(url) unless url.start_with?('> ')
     @words = parts = url_parts(url)
     @numeric = parts.size == 1 && numeric?(parts.first)
-    if @numeric
+    # Pełny URL jest do pokazania i zapisu, nie do ponownego pytania o nazwy.
+    target ||= @targets[@index]
+    if target
+      page = @core.catalog.pages.find { |p| p.values_at(:origin,:word) == target }
+      return connect(page,ask_server: page && page[:device] != state[:device])
+    elsif @numeric
       connect(@core.catalog.pages.find { |page| page[:address] == parts.first })
     elsif parts.size == 1 || absolute(url) == full_url(parts.first,state[:device])
       connect(@core.catalog.pages.find { |page| page[:device] == state[:device] && page[:word] == parts.first })
@@ -152,6 +162,7 @@ class Tab
   end
   def connect(page,ask_server: false)
     return fail_page('Brak strony pod tym adresem') unless page
+    state[:target] = @targets[@index] = page.values_at(:origin,:word)
     unless @numeric
       state[:url] = urls[@index] = full_url(page[:word],page[:device])
       state[:display] = short_url(page[:word],page[:device])
@@ -311,6 +322,7 @@ class Tab
     case m[:t]
     when 'suggest' then suggest(m[:query])
     when 'navigate' then navigate(m[:url])
+    when 'restore' then navigate(m[:url],target: m[:target])
     when 'reload' then navigate(state[:url],:reload,hard: m[:hard] == true)
     when 'preamble_error'
       if @page && m[:token] == @generation

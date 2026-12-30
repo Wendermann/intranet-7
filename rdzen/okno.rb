@@ -74,9 +74,20 @@ class ServerScript
   def on_open(&block) = @opened = block
   def on_close(&block) = @closed = block
   def join(client,code)
+    if @code && @code != code
+      @clients.each { |c| run { @closed&.call(c) } }
+      close
+      @closed = @opened = @receiver = nil
+      context(%i[storage on_open on_close broadcast broadcast_append])
+    end
     @clients << client
-    run { @scope.eval(code,'server.rb',1) } if @clients.size == 1
-    run { @opened&.call(client) }
+    if @code != code
+      @code = code
+      run { @scope.eval(code,'server.rb',1) }
+      @clients.each { |c| run { @opened&.call(c) } }
+    else
+      run { @opened&.call(client) }
+    end
   end
   def leave(client)
     @clients.delete(client)

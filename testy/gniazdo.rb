@@ -39,6 +39,9 @@ class GniazdoTest < Minitest::Test
         assert_operator tab[:bytes],:>,512
         wait_for('dom') { @button } unless @button
         send_msg(t: 'event',tab: id,node: @button[:u],type: 'click',detail: {x: 2,y: 4})
+        sound = wait_for('notes') { |m| m[:title] == 'Echo: 1' }
+        assert_equal [[0,0.65,'flet',60,1]],sound[:notes]
+        assert_nil sound[:t0]
         changed = wait_for('dom') { |m| m.to_s.include?('Echo: 1') }
         assert_includes changed.to_s,'Stuknięcia: 1'
         send_msg(t: 'get_sources',tab: id)

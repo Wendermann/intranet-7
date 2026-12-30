@@ -16,7 +16,7 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
 
 ## Rdzeń → przeglądarka
 - `devices` `{devices:[{id,name,address,kind,on}]}` – urządzenia końcowe do wyboru (po hello i przy zmianach)
-- `tabs` `{tabs:[TAB],active:id}` – pełny stan kart; TAB = `{id,title,url,display?,device,state,status,secure,cert,back,forward,bytes,docs}`
+- `tabs` `{tabs:[TAB],active:id}` – pełny stan kart; TAB = `{id,title,url,display?,target?,device,state,status,secure,cert,back,forward,bytes,docs}`
   - `url`: pełny adres po rozpoznaniu lub zapytanie, `display`: tekst do paska (domyślnie `url`).
   - `state`: `start` | `search` (oba rysowane przez Rust) | `resolving` | `connecting` | `streaming` | `dried` | `error`
   - `status`: tekst po polsku; `secure`: `none|ok|bad`; `cert`: `{subject,issuer,n,e,sha,signature,valid,note}` lub null
@@ -31,6 +31,8 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
 - `frame` `{tab,node,w,h,px,palette}` – klatka dla `video`/`canvas`/`img`; `palette` = 7 napisów `#rrggbb`
 - `notes` `{tab,node,t0,notes:[[start_s,dlugosc_s,instrument,midi,glosnosc0_1],…],title}` – `t0` = czas taktu w s od
   początku utworu. Klient przy pierwszym takcie ustala `teraz + 1.5 s = t0`; gdy takt się spóźni, przesuwa bazę.
+  `t0:null` (`node.notes(nil, notes)`) gra od razu, bez zmiany bazy partytury. Głośnik na karcie
+  wycisza tylko tę kartę. Po błędzie wyjścia okno ponawia próbę przy następnej nucie.
 - `audio_stop` `{tab}`; `sim` `{playing:bool}` (symulacja zatrzymana = dźwięk też stoi)
 - `console` `{tab,level,text}`; level = `log|info|warn|error|input|result`
 - `ask` `{tab,id,kind,…}`: `kind:"name"` `{word,address,from,current}` (`from` = nazwa urządzenia proponującego,
@@ -46,6 +48,11 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
 
 ## Przeglądarka → rdzeń
 - `new_tab{device?,url?}` `close_tab{tab}` `activate{tab}` `navigate{tab,url}` `back{tab}` `forward{tab}` `reload{tab,hard?}` `stop{tab}`
+- `restore{tab,url,target}` po ponownym połączeniu. `target` to zapamiętana para
+  `[identyfikator usługi na urządzeniu, słowo strony]` z `tabs`. Jak przy odświeżeniu
+  i wstecz/dalej rdzeń wraca do celu bez rozwiązywania dopisanych części pełnego URL.
+  Przy wejściu sprawdza zmiany plików usługi, w tym manifestu. Zmiana `server.rb`
+  zastępuje jeden wspólny program i ponawia `on_open` dla podłączonych kart.
 - `reload` bez `hard` lub z `false` (Ctrl+R) korzysta z pamięci. `hard:true` (Ctrl+Shift+R)
   pomija odczyt, ale zapisuje otrzymaną preambułę. Oba warianty są w menu kontekstowym odświeżania.
 - `preamble_error{tab,token,origin,error}` – diagnostyka programu preambuły. Token identyfikuje

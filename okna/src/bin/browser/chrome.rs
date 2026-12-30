@@ -19,6 +19,32 @@ fn icon(ui: &mut Ui, p: Pos2, symbol: &str, tip: &str, on: bool) -> Response {
     );
     response
 }
+fn speaker(p: &Painter, center: Pos2, muted: bool) {
+    let at = |x, y| center + vec2(x, y);
+    let ink = if muted { MUTED } else { BLUE };
+    p.add(Shape::convex_polygon(
+        vec![at(-8., -3.), at(-1., -8.), at(-1., 8.), at(-8., 3.)],
+        ink,
+        Stroke::NONE,
+    ));
+    let line = Stroke::new(1.6, ink);
+    if muted {
+        p.line_segment([at(-9., -9.), at(9., 9.)], Stroke::new(4., C::WHITE));
+        p.line_segment([at(-9., -9.), at(9., 9.)], line);
+    } else {
+        for radius in [5., 9.] {
+            p.add(Shape::line(
+                (-5..=5)
+                    .map(|i| {
+                        let a = i as f32 * 0.16;
+                        at(radius * a.cos(), radius * a.sin())
+                    })
+                    .collect(),
+                line,
+            ));
+        }
+    }
+}
 fn lock(p: &Painter, center: Pos2, color: C) {
     p.rect_stroke(
         Rect::from_center_size(center - vec2(0., 3.), vec2(7., 8.)),
@@ -172,11 +198,6 @@ impl App {
                 }
             });
         }
-        let muted = self.tabs[&self.active].muted;
-        if tool(ui, center(w - 335.), if muted { "⊘" } else { "♫" }, "Wycisz kartę", true) {
-            self.tabs.get_mut(&self.active).unwrap().muted ^= true;
-            self.audio.send(json!({"t":"mute","tab":self.active,"on":!muted}));
-        }
         let label = |dev: &Value| {
             format!("{}  ·  {}", visible(s(&dev["name"])), dev["address"].as_str().unwrap_or("bez adresu"))
         };
@@ -229,6 +250,36 @@ impl App {
                 },
             );
             p.vline(rect.left(), rect.y_range(), Stroke::new(1., C::from_gray(210)));
+            let key = id(&entry["id"]);
+            let tab = self.tabs.get_mut(&key).unwrap();
+            let audio = Rect::from_center_size(rect.right_center() - vec2(18., 0.), Vec2::splat(28.));
+            // Nie chowaj przycisku pod kursorem w przerwie między taktami.
+            let now = Instant::now();
+            if self.audio.playing(key) {
+                tab.audible_until = Some(now + Duration::from_millis(1800));
+            } else if let Some(end) = tab.audible_until {
+                if end > now {
+                    ui.ctx().request_repaint_after(end - now);
+                } else {
+                    tab.audible_until = None;
+                }
+            }
+            if dx >= 36. && (tab.muted || tab.audible_until.is_some()) {
+                speaker(&p, audio.center(), tab.muted);
+                if resp.hover_pos().is_some_and(|pt| audio.contains(pt)) {
+                    ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                    resp.clone().on_hover_text(if tab.muted {
+                        "Włącz dźwięk karty"
+                    } else {
+                        "Wycisz kartę"
+                    });
+                }
+                if resp.clicked() && resp.interact_pointer_pos().is_some_and(|pt| audio.contains(pt)) {
+                    tab.muted ^= true;
+                    self.audio.send(json!({"t":"mute","tab":key,"on":tab.muted}));
+                    continue;
+                }
+            }
             if dx > 60. {
                 p.text(close.center(), Align2::CENTER_CENTER, "×", FontId::proportional(16.), MUTED);
                 let title = if entry["state"] == "dried" {

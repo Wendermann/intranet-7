@@ -5,15 +5,38 @@ require_relative 'preambula'
 class Catalog
   attr_reader :pages, :dirs
   def initialize(net)
+    @net = net
+    @root = File.expand_path('strony')
+    load_sites
+  end
+
+  def stamp(path)
+    stat = File.stat(path)
+    [stat.ino,stat.size,stat.mtime,stat.ctime]
+  rescue SystemCallError
+    nil
+  end
+
+  def refresh_files
+    return false unless @files.any? { |path,old| stamp(path) != old }
+    load_sites
+    true
+  end
+
+  def load_sites
+    @files = {@root=>stamp(@root)}
     @pages = []
-    @dirs = Dir.glob('strony/*/site.yaml').map { |file| File.basename(File.dirname(file)) }
-    net.nodes.each_value do |d|
+    @dirs = Dir.glob('*/site.yaml',base: @root).map { |file| File.dirname(file) }
+    @net.nodes.each_value do |d|
       d[:sites].each do |site|
         site[:pages] = []
         next unless dirs.include?(site[:dir])
-        base = File.realpath(File.join('strony',site[:dir]))
+        base = File.realpath(File.join(@root,site[:dir]))
+        @files[base] = stamp(base)
         read = lambda do |name|
-          path = File.realpath(File.join(base,name))
+          file = File.join(base,name)
+          @files[file] = stamp(file)
+          path = File.realpath(file)
           raise 'Plik poza usługą' unless path.start_with?(base+'/')
           File.read(path,encoding: 'UTF-8')
         end
@@ -46,7 +69,7 @@ class Catalog
         site[:status] = "Błąd usługi: #{e.class}"
       end
     end
-    net.advertise
+    @net.advertise
   end
 
   # Walidacja przy wczytaniu usługi daje od razu diagnostykę w tracerze.

@@ -68,7 +68,8 @@ impl Bank {
             "kotly" => 0.32,
             _ => 0.,
         };
-        let level = number(&n[4])?.clamp(0., 1.) as f32 * 0.52;
+        // Panorama nie powinna podbijać szczytu instrumentów na skrajach sceny.
+        let level = number(&n[4])?.clamp(0., 1.) as f32 * 1.87 / (1. + pan.abs()).sqrt();
         let start = number(&n[0])?;
         let duration = number(&n[1])?;
         if !(0.0..=14400.).contains(&start) || !(0.0..=3600.).contains(&duration) {
@@ -80,8 +81,14 @@ impl Bank {
             end: ((start + duration + RELEASE) * rate) as i64,
             step: 44100. / rate * 2f64.powf((pitch - number(&entry["midi"])?) / 12.),
             pcm: self.cache[key].clone(),
-            level: [level * (0.5 - pan * 0.5).sqrt(), level * (0.5 + pan * 0.5).sqrt()],
-            sustain: !matches!(name, "harfa" | "wiolonczele_pizz" | "skrzypce_spic" | "kotly"),
+            level: [
+                level * (0.5 - pan * 0.5).sqrt(),
+                level * (0.5 + pan * 0.5).sqrt(),
+            ],
+            sustain: !matches!(
+                name,
+                "harfa" | "wiolonczele_pizz" | "skrzypce_spic" | "kotly"
+            ),
             gain: 1.,
             muted: false,
         })
@@ -176,6 +183,9 @@ impl Mixer {
         while self.pending.front().is_some_and(|v| v.start <= self.clock) {
             let mut v = self.pending.pop_front().unwrap();
             v.muted = self.muted.contains(&v.tab);
+            if v.muted {
+                v.gain = 0.;
+            }
             self.voices.push(v);
         }
         let mut out = [0.; 2];
@@ -199,7 +209,8 @@ impl Mixer {
             out[i] += echo * 0.14;
         }
         let peak = out[0].abs().max(out[1].abs());
-        self.limit = (self.limit + 0.00003).min(0.96 / peak.max(0.96));
+        // Szybki atak, powrót proporcjonalny do wzmocnienia (6 dB/s).
+        self.limit = (self.limit * (1. + 0.69 / self.rate as f32)).min(0.96 / peak.max(0.96));
         self.clock += 1;
         out.map(|v| v * self.limit * self.volume)
     }
@@ -305,13 +316,58 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
     }
     #[test]
+    fn solo_and_mute() {
+        let dir = Path::new("../dzwiek/bank");
+        let mut bank = Bank::load(dir).unwrap();
+        let mut mix = Mixer::new(44100.);
+        let n = json!([0, 0.65, "flet", 60, 1]);
+        mix.muted.insert(1);
+        mix.queue(vec![bank.voice(dir, &n, mix.rate, 1).unwrap()]);
+        for _ in 0..40000 {
+            assert_eq!(mix.frame(), [0.; 2]);
+        }
+        let mut solo = bank.voice(dir, &n, mix.rate, 2).unwrap();
+        solo.shift(mix.clock);
+        mix.queue(vec![solo]);
+        let peak = (0..40000)
+            .flat_map(|_| mix.frame())
+            .map(f32::abs)
+            .fold(0., f32::max);
+        let db = 20. * peak.log10();
+        assert!((-7. ..-5.).contains(&db), "{db} dBFS");
+    }
+    #[test]
+    fn ensemble_headroom() {
+        let dir = Path::new("../dzwiek/bank");
+        let mut bank = Bank::load(dir).unwrap();
+        let mut mix = Mixer::new(44100.);
+        for (name, entries) in bank.index.clone().as_object().unwrap() {
+            let rows = list(entries);
+            let pitch = &rows[rows.len() / 2]["midi"];
+            let note = json!([0, 1, name, pitch, 1]);
+            mix.queue(vec![bank.voice(dir, &note, mix.rate, 1).unwrap()]);
+        }
+        let mut minimum = 1.0_f32;
+        while mix.busy() {
+            let previous = mix.limit;
+            assert!(mix.frame().iter().all(|x| x.abs() <= 0.961));
+            // Powrót nie szybszy niż 6,1 dB/s, także między szczytami.
+            assert!(mix.limit <= previous * 1.000016);
+            minimum = minimum.min(mix.limit);
+        }
+        assert!(minimum < 1.);
+    }
+    #[test]
     fn limiter_and_pause() {
         let dir = Path::new("../dzwiek/bank");
         let mut bank = Bank::load(dir).unwrap();
         let mut mix = Mixer::new(44100.);
         mix.queue(
             (0..40)
-                .map(|_| bank.voice(dir, &json!([0, 1, "flet", 72, 1]), 44100., 1).unwrap())
+                .map(|_| {
+                    bank.voice(dir, &json!([0, 1, "flet", 72, 1]), 44100., 1)
+                        .unwrap()
+                })
                 .collect(),
         );
         for _ in 0..12000 {

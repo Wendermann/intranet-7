@@ -256,3 +256,4 @@ end
 require_relative 'odbior'
 require_relative 'szukanie'
 require_relative 'preambula'
+require_relative 'glos'

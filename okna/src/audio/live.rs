@@ -4,14 +4,37 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use std::{
-    sync::{Mutex, mpsc},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
-pub struct Audio(mpsc::Sender<Value>);
+#[derive(Default, PartialEq)]
+struct Status {
+    tabs: HashSet<u64>,
+    failed: bool,
+}
+#[derive(Clone)]
+struct Feedback(Arc<Mutex<Status>>, eframe::egui::Context);
+impl Feedback {
+    fn update(&self, next: Status) {
+        let mut state = self.0.lock().unwrap();
+        if *state != next {
+            *state = next;
+            drop(state);
+            self.1.request_repaint();
+        }
+    }
+}
+pub struct Audio(mpsc::Sender<Value>, Feedback);
 impl Audio {
-    pub fn new() -> Self {
+    pub fn new(ctx: &eframe::egui::Context) -> Self {
         let (tx, rx) = mpsc::channel::<Value>();
+        let feedback = Feedback(Default::default(), ctx.clone());
+        let ui = feedback.clone();
         std::thread::spawn(move || {
             let mut playing = true;
             let mut muted = HashSet::new();
@@ -20,16 +43,25 @@ impl Audio {
                     "sim" => playing = m["playing"] == true,
                     "mute" => set_mute(&mut muted, &m),
                     "notes" => {
-                        if run(rx, m, playing, muted).is_err() {
-                            eprintln!("Dźwięk niedostępny.");
+                        if let Err(e) = run(&rx, m, &mut playing, &mut muted, &ui) {
+                            ui.update(Status {
+                                failed: true,
+                                ..Default::default()
+                            });
+                            eprintln!("Dźwięk niedostępny: {e}");
                         }
-                        break;
                     }
                     _ => (),
                 }
             }
         });
-        Self(tx)
+        Self(tx, feedback)
+    }
+    pub fn failed(&self) -> bool {
+        self.1.0.lock().unwrap().failed
+    }
+    pub fn playing(&self, tab: u64) -> bool {
+        self.1.0.lock().unwrap().tabs.contains(&tab)
     }
     pub fn send(&self, msg: Value) {
         let _ = self.0.send(msg);
@@ -47,6 +79,7 @@ fn stream<T: cpal::SizedSample + cpal::FromSample<f32>>(
     device: &Device,
     config: &StreamConfig,
     mix: Arc<Mutex<Mixer>>,
+    broken: Arc<AtomicBool>,
 ) -> Result<Stream> {
     let channels = config.channels as usize;
     Ok(device.build_output_stream(
@@ -64,12 +97,19 @@ fn stream<T: cpal::SizedSample + cpal::FromSample<f32>>(
                 }
             }
         },
-        |_| eprintln!("Przerwano odtwarzanie dźwięku."),
+        move |_| broken.store(true, Ordering::Relaxed),
         None,
     )?)
 }
 
-fn run(rx: mpsc::Receiver<Value>, first: Value, playing: bool, muted: HashSet<u64>) -> Result<()> {
+fn run(
+    rx: &mpsc::Receiver<Value>,
+    first: Value,
+    playing: &mut bool,
+    muted: &mut HashSet<u64>,
+    ui: &Feedback,
+) -> Result<()> {
+    let broken = Arc::new(AtomicBool::new(false));
     let device = cpal::default_host()
         .default_output_device()
         .ok_or("brak wyjścia")?;
@@ -79,9 +119,9 @@ fn run(rx: mpsc::Receiver<Value>, first: Value, playing: bool, muted: HashSet<u6
     let dir = Path::new(BANK);
     let mut bank = Bank::load(dir)?;
     let mix = Arc::new(Mutex::new(Mixer {
-        playing,
-        muted,
-        volume: if playing { 1. } else { 0. },
+        playing: *playing,
+        muted: muted.clone(),
+        volume: if *playing { 1. } else { 0. },
         ..Mixer::new(rate)
     }));
     let mut bases = HashMap::new();
@@ -105,6 +145,9 @@ fn run(rx: mpsc::Receiver<Value>, first: Value, playing: bool, muted: HashSet<u6
                 Err(_) => break,
             }
         };
+        if broken.load(Ordering::Relaxed) {
+            return Err("Przerwano odtwarzanie".into());
+        }
         if active.is_none() {
             let mut mixer = mix.lock().unwrap();
             if mixer.playing {
@@ -126,6 +169,12 @@ fn run(rx: mpsc::Receiver<Value>, first: Value, playing: bool, muted: HashSet<u6
             let mut mixer = mix.lock().unwrap();
             let now = mixer.clock;
             match s(&m["t"]) {
+                "notes" if m["t0"].is_null() => {
+                    for v in &mut notes {
+                        v.shift(now)
+                    }
+                    mixer.queue(notes)
+                }
                 "notes" => {
                     let t0 = (m["t0"].as_f64().unwrap_or_default().clamp(0., 86400.) * rate) as i64;
                     let base = bases
@@ -149,11 +198,13 @@ fn run(rx: mpsc::Receiver<Value>, first: Value, playing: bool, muted: HashSet<u6
                 }
                 "sim" => {
                     mixer.playing = m["playing"] == true;
+                    *playing = mixer.playing;
                     if !mixer.playing && active.is_none() {
                         mixer.volume = 0.;
                     }
                 }
                 "mute" => {
+                    set_mute(muted, &m);
                     set_mute(&mut mixer.muted, &m);
                     for v in mixer.voices.iter_mut().filter(|v| v.tab == tab) {
                         v.muted = m["on"] == true
@@ -179,16 +230,23 @@ fn run(rx: mpsc::Receiver<Value>, first: Value, playing: bool, muted: HashSet<u6
                 }
             }
         }
+        let tabs = mixer
+            .voices
+            .iter()
+            .chain(&mixer.pending)
+            .filter(|v| mixer.playing && !v.muted && v.start <= mixer.clock + (0.08 * rate) as i64)
+            .map(|v| v.tab)
+            .collect();
         drop(mixer);
         if busy {
             wake = Some(Duration::from_millis(80));
         }
         if busy && active.is_none() {
             let out = match output.sample_format() {
-                SampleFormat::F32 => stream::<f32>(&device, &config, mix.clone()),
-                SampleFormat::I16 => stream::<i16>(&device, &config, mix.clone()),
-                SampleFormat::U16 => stream::<u16>(&device, &config, mix.clone()),
-                SampleFormat::I32 => stream::<i32>(&device, &config, mix.clone()),
+                SampleFormat::F32 => stream::<f32>(&device, &config, mix.clone(), broken.clone()),
+                SampleFormat::I16 => stream::<i16>(&device, &config, mix.clone(), broken.clone()),
+                SampleFormat::U16 => stream::<u16>(&device, &config, mix.clone(), broken.clone()),
+                SampleFormat::I32 => stream::<i32>(&device, &config, mix.clone(), broken.clone()),
                 _ => return Err("format karty".into()),
             }?;
             out.play()?;
@@ -196,6 +254,10 @@ fn run(rx: mpsc::Receiver<Value>, first: Value, playing: bool, muted: HashSet<u6
         } else if !busy && active.take().is_some() {
             idle = Instant::now()
         }
+        ui.update(Status {
+            tabs,
+            failed: false,
+        });
     }
     Ok(())
 }
