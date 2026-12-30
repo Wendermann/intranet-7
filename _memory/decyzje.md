@@ -1,0 +1,95 @@
+# Decyzje użytkownika (2026-12-30)
+
+Projekt-żart: intranet, w którym Ruby zastępuje JS, YAML zastępuje HTML, a (mini-)Rust zastępuje CSS.
+
+## Krypto
+- RSA **3-bitowe**, SHA **2-bitowe**, własna implementacja na operacjach bitowych.
+- Jedyny 3-bitowy moduł z dwóch różnych liczb pierwszych to n = 6 = 2·3. λ(6) = 2, więc dla każdego
+  nieparzystego e zachodzi m^e ≡ m (mod 6): szyfrogram zawsze równa się tekstowi jawnemu. To nie błąd, to puenta.
+
+## Adresy
+- 5 septetów, **septet = jedna cyfra 0–6**, np. `3.0.6.1.2` (16 807 adresów głównych).
+- Zamiast podsieci: kolejne cyfry po dwukropku, bez limitu głębokości, jak subdomeny: `3.0.6.1.2:4:1`.
+- Podadresy może mieć pod sobą **i urządzenie, i usługa**, ale urządzenie musi dać usłudze uprawnienie
+  do konkretnego zbioru.
+- Znaczenie cyfr po dwukropku: `0` = wildcard, `1` = routery, `2` = komputery, `3`–`6` = do wykorzystania
+  przez jedno i drugie (oraz usługi).
+
+## URL
+- Postać: `> {adres} {podsiec} {siec}`, np. `> website me pl`.
+- Znak `>` jest kluczowy, spacje obowiązkowe (zamiast kropek).
+- Dozwolone wszystkie znaki UTF-8 poza nową linią. Fałszywych spacji (np. U+00A0) NIE zamieniamy na spację.
+- URL może wyglądać jak kod, ale nigdy nie może się wykonać.
+
+## Streaming
+- Oba znaczenia: transport to niekończące się strumienie + są treści wideo.
+
+## Aplikacje
+- **Dwie osobne aplikacje**: (1) przeglądarka wyglądająca jak **Safari**, (2) konfigurator sieci jak
+  **klasyczny Packet Tracer**.
+- Logika w Ruby, okna w Ruście (egui), między nimi strumień YAML. Zero HTML i JS.
+- Tylko symulacja, bez prawdziwego LAN-u.
+- Najważniejsze w tracerze: budowanie własnej sieci oraz tryb krokowy z podglądem PDU.
+- Konfiguracja po wpięciu kabla: automatyczna, z możliwością ręcznej zmiany.
+- NIE wybrano: konsoli CLI, awarii i dynamicznego routingu.
+
+## Strony
+- DSL (znaczniki YAML, funkcje Ruby, własności stylu) **po angielsku**; treści i interfejs po polsku.
+- Styl: mini-język udający Rusta, interpretowany, **z żartobliwym borrow checkerem**.
+- Serwisy: centrum bezpieczeństwa, telewizja (efekty demosceny, wiadomości i pogoda), Web 1.0
+  (księga gości, katalog stron i webring, forum/czat z epoki), strony z filmikami.
+
+## Środowisko
+- Ruby 3.4.13 z pacmana (użytkownik zainstalował sam), Rust 1.99.1.
+
+# Druga tura pytań
+
+## Ruby = JS (wymóg wprost od użytkownika)
+- Ruby na stronach działa **dosłownie na tej samej zasadzie co JS**: pełny dostęp do DOM, zdarzeń, timerów,
+  `window`, `location`, `history`, `local_storage`, konsoli.
+- Użytkownik też ma mieć dostęp do DOM: inspektor stron z konsolą Ruby.
+
+## Nazwy
+- Każde urządzenie rozgłasza w swojej podsieci **sugerowane słowo** do URL-a. Każde urządzenie końcowe
+  samo wybiera, czy je akceptuje.
+- Router jest ścianą dla wewnętrznych rozgłoszeń, ale sam też proponuje swoją nazwę
+  (domyślnie `router#{id siódemkowo}`).
+- Brak centralnego serwera nazw.
+
+## Podadresy
+- `0` (wildcard) działa **tylko w uprawnieniach**. Pakiet wysłany na adres z 0 jest odrzucany.
+
+## Aplikacje
+- Domyślnie okno przeglądarki = jedno urządzenie, ale kartę można przełączyć na dowolne inne.
+- Animacja pakietów na kablach tylko w trybie symulacji (jak w Packet Tracerze).
+- Trwałe: topologia, historia i zakładki, księga gości i czat.
+- Sieci startowe: `pl`, `jp`, `izbi`, `wp`.
+
+## Dźwięk
+- Otwartoźródłowy bank dźwięków użyty jak MIDI, a na nim **własny, unikalny koncert muzyki klasycznej**.
+
+## Git
+- Publiczne repo na GitHubie, zakładane przez `gh`.
+- Głównym autorem commitów jest Claude. **Nigdzie nie wpisywać użytkownika ani jego maila**
+  (także w ścieżkach, logach i plikach).
+
+# Trzecia tura
+- Repo: nazwa **intranet-7**, publiczne, na koncie zalogowanym w `gh`.
+- Licencja: **The izbi license 1.01** (tekst z license.izbi.com.pl). Wymóg licencji: każdy plik dla ludzi
+  (README, dokumentacja, `_memory/*.md`) **kończy się słowem `izbi`** w osobnej linii.
+- **Styl stron ma być niespotykany**: unikać wszystkiego, co charakterystyczne dla stron w internecie
+  (nagłówek z menu, hero, karty, kafelki, stopka, niebieskie podkreślone linki, przewijana kolumna).
+  Każda strona ma własną fizyczną metaforę i własny układ.
+- Strona `> 7 +2 jp` (7 + 2 = ⑨): **mini shrine Cirno** z Touhou. Własny pixel-art, bez cytowania tekstów piosenek.
+- Bank dźwięków: VSCO 2 Community Edition (CC0, Versilian Studios), podzbiór przerobiony na OGG.
+
+# Czwarta tura
+- Pseudo-Rust **nie może wyglądać, jakby wołał CSS**. Ma być czymś całkowicie niezależnym do renderowania stylów
+  (to nadpisuje wcześniejsze „Rust zamiast CSS z polami jak w CSS”).
+- Claude Code jest wyłącznie orkiestratorem: wyznacza cele i odbiera wyniki, nie pisze kodu.
+- Wykonawcą jest **Cursor CLI** (`cursor-agent`), jedno zadanie naraz, model dobierany do zadania.
+- Oszczędzać tokeny, ale nie bać się modeli frontier.
+- Rdzeń (wykonuje Ruby ze stron) ma działać w piaskownicy bwrap, gdy jest dostępna: bez sieci, bez katalogu
+  domowego, zapis tylko do `dane/`. `dane/` jest poza gitem.
+
+izbi

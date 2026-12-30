@@ -1,0 +1,18 @@
+#!/usr/bin/env ruby
+Dir.chdir(File.expand_path('..',__dir__))
+File.umask(0o077)
+Dir.mkdir('dane') unless Dir.exist?('dane')
+unless ARGV == ['--wewnatrz'] && Dir.pwd == '/projekt'
+  if system('bwrap','--unshare-all','--ro-bind','/','/','--','/usr/bin/true',err: File::NULL)
+    args = %w[bwrap --die-with-parent --new-session --unshare-all --clearenv --setenv LANG C.UTF-8
+              --setenv PATH /usr/bin --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64
+              --symlink usr/bin /bin --dev /dev --proc /proc --ro-bind . /projekt
+              --bind dane /projekt/dane --remount-ro / --chdir /projekt]
+    sock = ENV['INTRANET_SOCK']
+    args += ['--setenv','INTRANET_SOCK',sock.delete_prefix(Dir.pwd+'/')] if sock
+    exec(*args,'--','/usr/bin/ruby','bin/rdzen','--wewnatrz')
+  end
+  warn 'UWAGA: bwrap niedostępny. Brak izolacji! Uruchamiaj tylko zaufane strony i konsolę.'
+end
+require_relative '../rdzen/demon'
+Daemon.new.run

@@ -1,0 +1,66 @@
+class GniazdoTest < Minitest::Test
+  def send_msg(**m) = @sock.puts('--- '+JSON.generate(m))
+  def wait_for(type)
+    Timeout.timeout(5) do
+      loop do
+        line = @sock.gets || raise('Gniazdo zamknięte')
+        m = JSON.parse(line.delete_prefix('--- '),symbolize_names: true)
+        raise m[:text] if m[:t] == 'toast'
+        @button = m[:root][:c].find { |n| n[:id] == 'stuk' } if m[:t] == 'dom'
+        return m if m[:t] == type && (!block_given? || yield(m))
+      end
+    end
+  end
+
+  def test_gniazdo
+    Dir.mktmpdir do |dir|
+      FileUtils.mkdir_p("#{dir}/bin")
+      %w[rdzen strumien].each { |f| FileUtils.cp("bin/#{f}","#{dir}/bin") }
+      %w[rdzen strony topologie].each { |f| File.symlink(File.expand_path(f),"#{dir}/#{f}") }
+      path = "#{dir}/test.sock"
+      env = {'INTRANET_SOCK'=>path,'PATH'=>dir}
+      stdin,stdout,err,process = Open3.popen3(env,RbConfig.ruby,'bin/rdzen',chdir: dir)
+      begin
+        assert_includes Timeout.timeout(5) { err.gets },'Brak izolacji'
+        Timeout.timeout(5) do
+          until File.socket?(path)
+            raise err.read unless process.alive?
+            sleep 0.02
+          end
+        end
+        @sock = UNIXSocket.new(path)
+        send_msg(t: 'hello',app: 'browser',device: 'pc1')
+        id = wait_for('tabs')[:active]
+        send_msg(t: 'navigate',tab: id,url: '> proba me izbi')
+        wait_for('doc') { |m| m[:head].include?('load: true') }
+        tab = wait_for('tabs')[:tabs].first
+        assert_equal 'ok',tab[:secure]
+        assert_operator tab[:bytes],:>,512
+        wait_for('dom') { @button } unless @button
+        send_msg(t: 'event',tab: id,node: @button[:u],type: 'click',detail: {x: 2,y: 4})
+        changed = wait_for('dom') { |m| m.to_s.include?('Echo: 1') }
+        assert_includes changed.to_s,'Stuknięcia: 1'
+        send_msg(t: 'get_sources',tab: id)
+        assert_includes wait_for('sources')[:ruby],'on_message'
+        ['exit!', 'abort', 'exec("true")', 'fork {}', 'system("true")', '`true`',
+         'Process.exit!', 'Kernel.abort', 'set_timeout(1) { exit! }'].each do |code|
+          send_msg(t: 'eval',tab: id,code:)
+          msg = wait_for('console') { |m| m[:level] == 'error' }
+          assert_includes msg[:text],'Niedozwolona operacja procesu'
+        end
+        out,errors,code = Open3.capture3(env,RbConfig.ruby,'bin/strumien','> proba me izbi','--sekundy','1',chdir: dir)
+        assert code.success?,errors
+        assert_includes out,'Stuknij'
+        @sock.close
+        assert process.join(5),'Rdzeń nie zakończył się po rozłączeniu'
+        assert process.value.success?,err.read
+        refute File.exist?(path)
+      ensure
+        @sock&.close
+        Process.kill('TERM',process.pid) if process.alive?
+        process.join(2)
+        [stdin,stdout,err].each(&:close)
+      end
+    end
+  end
+end

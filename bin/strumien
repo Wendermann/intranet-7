@@ -1,0 +1,69 @@
+#!/usr/bin/env ruby
+require 'socket'
+require 'json'
+require 'optparse'
+require 'timeout'
+$stdout.sync = true
+Dir.chdir(File.expand_path('..',__dir__))
+url = ARGV.shift || abort('Użycie: bin/strumien URL [--pc ID] [--sekundy N]')
+device,seconds = 'pc1',5
+OptionParser.new do |opts|
+  opts.on('--pc ID') { |v| device = v }
+  opts.on('--sekundy N',Float) { |v| seconds = v }
+end.parse!
+path = ENV.fetch('INTRANET_SOCK','dane/rdzen.sock')
+begin
+  sock = UNIXSocket.new(path)
+rescue Errno::ENOENT, Errno::ECONNREFUSED
+  Dir.mkdir('dane',0700) unless Dir.exist?('dane')
+  Process.detach(spawn('bin/rdzen',out: ['dane/rdzen.log','a'],err: [:child,:out],in: File::NULL,pgroup: true))
+  warn 'Uruchamiam rdzeń. Ostrzeżenia o izolacji: dane/rdzen.log'
+  Timeout.timeout(10) do
+    begin
+      sock = UNIXSocket.new(path)
+    rescue Errno::ENOENT, Errno::ECONNREFUSED
+      sleep 0.05
+      retry
+    end
+  end
+end
+def render(n)
+  return n[:text] if n[:tag] == '#text'
+  content = Array(n[:c]).map { |child| render(child) }.join
+  %w[span i b s small].include?(n[:tag]) ? content : content+"\n"
+end
+send_msg = ->(**m) { sock.puts('--- '+JSON.generate(m)) }
+send_msg.call(t: 'hello',app: 'browser',device:)
+send_msg.call(t: 'navigate',url:)
+finish = Process.clock_gettime(Process::CLOCK_MONOTONIC)+seconds
+buffer = ''.b
+loop do
+  left = finish-Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  break if left <= 0 || !IO.select([sock],nil,nil,left)
+  buffer << sock.readpartial(65536)
+  while (i = buffer.index("\n"))
+    m = JSON.parse(buffer.slice!(0,i+1).delete_prefix('--- '),symbolize_names: true)
+    case m[:t]
+    when 'dom' then puts render(m[:root]).strip
+    when 'ask'
+      prompt = m[:kind] == 'name' ? "Przyjąć nazwę #{m[:word]} dla #{m[:address]}?" : m[:message]
+      warn prompt
+      if m[:kind] == 'name' && !$stdin.tty?
+        abort('Potrzebna decyzja użytkownika. Uruchom w terminalu lub podaj adres liczbowy.')
+      end
+      value = case m[:kind]
+              when 'name','confirm'
+                warn '[t/N]'
+                $stdin.tty? && %w[t tak].include?($stdin.gets.to_s.chomp.downcase)
+              when 'prompt'
+                $stdin.tty? ? $stdin.gets&.chomp : m[:default]
+              end
+      send_msg.call(t: 'answer',id: m[:id],value:)
+    when 'tabs'
+      tab = m[:tabs].first
+      abort(tab[:status]) if tab[:state] == 'error'
+    when 'toast' then warn m[:text]
+    when 'console' then warn m[:text] if m[:level] == 'error'
+    end
+  end
+end

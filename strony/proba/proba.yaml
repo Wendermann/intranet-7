@@ -1,0 +1,16 @@
+---
+tag: body
+children:
+  - {tag: h1, text: Próba głosu}
+  - tag: button
+    id: stuk
+    text: Stuknij
+    on_click: |
+      taps += 1
+      local_storage['taps'] = taps
+      event.current_target.text_content = "Stuknięcia: #{taps}"
+      send_data('stuk')
+---
+tag: p
+id: echo
+text: Cisza

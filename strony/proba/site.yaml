@@ -1,0 +1,11 @@
+name: Pracownia
+pages:
+  - word: proba
+    title: Próba głosu
+    file: proba.yaml
+    scripts: [proba.rb]
+    styles: [proba.rs]
+  - word: '⑦'
+    title: Siódma próba
+    file: proba.yaml
+    scripts: [proba.rb]

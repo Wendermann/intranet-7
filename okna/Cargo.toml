@@ -1,0 +1,33 @@
+[package]
+name = "okna"
+version = "0.7.0"
+edition = "2024"
+description = "Okna intranetu-7: przeglądarka i konfigurator sieci"
+license-file = "../LICENSE"
+publish = false
+
+[lib]
+name = "okna"
+path = "src/lib.rs"
+
+[[bin]]
+name = "przegladarka"
+path = "src/bin/przegladarka.rs"
+
+[[bin]]
+name = "tracer"
+path = "src/bin/tracer.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
+serde_json = "1"
+cpal = "0.17"
+lewton = "0.10"
+png = "0.18"
+
+[profile.release]
+opt-level = 3
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 2

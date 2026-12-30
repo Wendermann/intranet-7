@@ -1,0 +1,30 @@
+devices:
+  - {id: r1, name: pl, kind: router, root: true, address: 1.0.0.0.1, x: 240, y: 200}
+  - {id: s1, name: most, kind: switch, x: 130, y: 200}
+  - {id: pc1, name: dom, kind: pc, x: 50, y: 110}
+  - {id: pc2, name: me, kind: pc, x: 50, y: 300}
+  - {id: r2, name: jp, kind: router, root: true, address: 2.0.0.0.1, x: 530, y: 200}
+  - {id: pc3, name: '+2', kind: server, x: 740, y: 120}
+  - {id: pc4, name: tokio, kind: pc, x: 740, y: 240}
+  - {id: r3, name: izbi, kind: router, root: true, address: 3.0.6.1.2, x: 530, y: 430}
+  - {id: r5, name: lab, kind: router, x: 660, y: 430}
+  - {id: pc5, name: stacja, kind: pc, x: 760, y: 520}
+  - {id: pc6, name: me, kind: server, sites: [{dir: proba, grant: '3:0'}], x: 490, y: 570}
+  - {id: r4, name: wp, kind: router, root: true, address: 4.0.0.0.1, x: 240, y: 430}
+  - {id: pc7, name: poczta, kind: server, x: 80, y: 430}
+  - {id: pc8, name: list, kind: pc, x: 210, y: 570}
+links:
+  - [r1, r2]
+  - [r2, r3]
+  - [r3, r4]
+  - [r4, r1]
+  - [r1, s1]
+  - [s1, pc1]
+  - [s1, pc2]
+  - [r2, pc3]
+  - [r2, pc4]
+  - [r3, r5]
+  - [r5, pc5]
+  - [r3, pc6]
+  - [r4, pc7]
+  - [r4, pc8]
