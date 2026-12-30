@@ -33,12 +33,17 @@ class Catalog
         next unless dirs.include?(site[:dir])
         base = File.realpath(File.join(@root,site[:dir]))
         @files[base] = stamp(base)
-        read = lambda do |name|
+        read = lambda do |name,binary: false|
           file = File.join(base,name)
           @files[file] = stamp(file)
           path = File.realpath(file)
           raise 'Plik poza usługą' unless path.start_with?(base+'/')
-          File.read(path,encoding: 'UTF-8')
+          if binary
+            raise 'Za duży EXE' if File.size(path) > PE::MAX
+            File.binread(path)
+          else
+            File.read(path,encoding: 'UTF-8')
+          end
         end
         spec = YAML.safe_load(read.call('site.yaml'))
         site[:name] = spec['name'] || site[:dir]
@@ -54,11 +59,12 @@ class Catalog
           next unless address
           sources = {yaml: read.call(item.fetch('file'))}
           scripts = Array(item['scripts']).map { |name| read.call(name) }
+          programs = Array(item['programs']).to_h { |name| [name,read.call(name,binary: true)] }
           sources[:ruby] = scripts.join("\n")
           sources[:rust] = Array(item['styles']).map { |name| read.call(name) }.join("\n")
           server = File.file?(base+'/server.rb') ? read.call('server.rb') : ''
           page = {word:,title:,description:,address:,sources:,server:,device: d[:id],origin: "#{d[:id]}/#{site[:dir]}",
-                  scripts:,bad: spec['bad_signature'] == true,site:}
+                  scripts:,programs:,bad: spec['bad_signature'] == true,site:}
           pages << page
           if item.keys.any? { |k| k.to_s.start_with?('preamble') }
             page[:preamble] = -> { Preamble.load(item,read) }
@@ -140,6 +146,13 @@ class Stream
     end
     write(:down,{'meta'=>@page[:title]})
     write(:down,{'style'=>sources[:rust]})
+    @page.fetch(:programs,{}).each do |name,bytes|
+      0.step([bytes.size-1,0].max,288) do |offset|
+        chunk = bytes.byteslice(offset,288)
+        write(:down,{'program'=>name,'offset'=>offset,'last'=>offset+chunk.size == bytes.size,
+                     'base64'=>[chunk].pack('m0')})
+      end
+    end
     parts = yaml_docs(sources[:yaml])
     if parts.first.is_a?(Hash) && parts.first['tag'] == 'body'
       send_node(parts.shift,0)

@@ -7,7 +7,8 @@ pages:
     preamble: strojenie.yaml
     preamble_style: strojenie.rs
     preamble_until: load
-    scripts: [proba.rb]
+    programs: [glos.exe]
+    scripts: [proba.rb, oscyloskop.rb]
     styles: [proba.rs]
   - word: '⑦'
     title: Siódma próba

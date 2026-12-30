@@ -54,9 +54,30 @@ class SymulacjaTest < Minitest::Test
   end
   def open_page(url = URL)
     @tab.navigate(url)
-    @clock.advance(900)
+    @clock.advance(1300)
     assert_equal 'streaming',@tab.state[:state],@tab.state[:status]
     @tab.view
+  end
+  def test_exe_w_strumieniu
+    @clock.mode = 'sim'
+    view = open_page
+    docs = messages.select { |m| m[:t] == 'doc' && m[:head].include?('program: glos.exe') }
+    assert_operator docs.size,:>,1
+    assert @net.pdus.values.any? { |p| p[:plain].include?('program: glos.exe') }
+    view.command(t: 'event',node: view.document.get_element_by_id('stuk').uid,type: 'click')
+    assert_equal 'EXE · MIDI 60',view.document.query_selector('small').text_content
+    frame = messages.find { |m| m[:t] == 'frame' }
+    assert_equal [48,9,216],[frame[:w],frame[:h],frame[:px].size]
+  end
+  def test_blad_exe_nie_zamyka_karty
+    view = open_page
+    bad = PE.encode([0xffffffff].pack('V'),"\0".b,{'run'=>PE::TEXT},{})
+    view.programs.receive('program'=>'bad.exe','offset'=>0,'last'=>true,'base64'=>[bad].pack('m0'))
+    messages
+    view.script("Exe.instantiate_streaming('bad.exe') { |x| x.exports.run }")
+    assert_includes messages.last[:text],RV64::BAD
+    view.script("console.log('dalej')")
+    assert_equal 'dalej',messages.last[:text]
   end
   def test_lost
     @clock.mode = 'sim'
@@ -257,3 +278,5 @@ require_relative 'odbior'
 require_relative 'szukanie'
 require_relative 'preambula'
 require_relative 'glos'
+require_relative 'exe'
+require_relative 'qemu'

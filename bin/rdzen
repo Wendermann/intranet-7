@@ -5,6 +5,8 @@ require 'fileutils'
 dir = File.expand_path(ENV.fetch('INTRANET_DANE','dane'))
 FileUtils.mkdir_p(dir)
 unless ARGV == ['--wewnatrz'] && Dir.pwd == '/projekt'
+  target = File.expand_path(ENV.fetch('CARGO_TARGET_DIR','target'),'okna')
+  lib = ENV['INTRANET_RV64'] ||= "#{target}/release/examples/librv64.so"
   if system('bwrap','--unshare-all','--ro-bind','/','/','--','/usr/bin/true',err: File::NULL)
     args = %w[bwrap --die-with-parent --new-session --unshare-all --clearenv --setenv LANG C.UTF-8
               --setenv PATH /usr/bin --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64
@@ -15,6 +17,9 @@ unless ARGV == ['--wewnatrz'] && Dir.pwd == '/projekt'
       end
     else
       args += ['--ro-bind','.','/projekt']
+    end
+    if File.file?(lib)
+      args += ['--ro-bind',lib,'/librv64.so','--setenv','INTRANET_RV64','/librv64.so']
     end
     args += ['--bind',dir,'/projekt/dane','--setenv','INTRANET_DANE','/projekt/dane',
              '--remount-ro','/','--chdir','/projekt']

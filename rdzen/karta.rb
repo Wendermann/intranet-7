@@ -282,6 +282,8 @@ class Tab
     when 'style'
       @sources[:rust] = data['style']
       emit('style',source: data['style'])
+    when 'program'
+      view.programs.receive(data)
     when 'node'
       remember_node(data['node'],data['depth'])
       view.append_part(data['node'],data['depth'])

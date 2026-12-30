@@ -2,12 +2,13 @@ class SymulacjaTest
   def page = @core.catalog.pages.first
   def second_tab
     @client.handle(t: 'new_tab',url: URL)
-    @clock.advance(900)
+    @clock.advance(1300)
     @client.instance_variable_get(:@tabs).values.last
   end
 
   def test_dokumenty_w_czasie
     @core.edit(t: 'link',id: 'k12',delay: 100)
+    page[:programs] = {}
     page[:sources][:yaml] = <<~YAML
       ---
       tag: body

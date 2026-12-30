@@ -2,7 +2,7 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root/okna"
-cargo build --quiet --release --bin przegladarka
+cargo build --quiet --release --bin przegladarka --example rv64
 case "${XAUTHORITY:-}" in
     */xvfb-run.*/Xauthority*) unset WAYLAND_DISPLAY ;;
 esac

@@ -1,0 +1,69 @@
+#!/usr/bin/env ruby
+require 'tmpdir'
+require 'open3'
+require_relative '../rdzen/pe'
+
+abort 'Użycie: bin/zbuduj-exe ŹRÓDŁO.c CEL.exe' unless ARGV.size == 2
+source = File.binread(ARGV.first)
+target = File.expand_path(ARGV.last)
+def tool(*cmd,input: '')
+  out,err,status = Open3.capture3(*cmd,stdin_data: input)
+  abort err unless status.success?
+  out
+end
+
+Dir.mktmpdir do |tmp|
+  Dir.chdir(tmp) do
+    flags = %w[clang --target=riscv64-none-elf -march=rv64im -mabi=lp64 -mcmodel=medany
+               -mno-relax -ffreestanding -fno-stack-protector -O2 -c]
+    tool(*flags,'-x','c','-','-o','page.o',input: source)
+    imports = {}
+    tool('llvm-nm','-u','-j','page.o').lines.map(&:strip).sort.each do |symbol|
+      dll,sep,name = symbol.partition('__')
+      dll,name = %w[ExitProcess WriteConsoleA].include?(symbol) ? ['KERNEL32',symbol] : ['env',symbol] if sep.empty?
+      (imports[dll+'.dll'] ||= {})[name] = symbol
+    end
+    names = imports.transform_values(&:keys)
+    PE.import_table(names)
+    # Wymuś PROGBITS również wtedy, gdy C daje wyłącznie zerowane .bss.
+    asm = +".section .anchor,\"aw\",@progbits\n.byte 0\n.text\n"
+    defs = +''
+    PE.slots(names) do |dll,name,offset|
+      sym = imports[dll][name]
+      slot = "__iat_#{offset}"
+      defs << "#{slot} = #{PE::BASE+PE::IAT+offset};\n"
+      asm << ".globl #{sym}\n#{sym}:\n1: auipc t0, %pcrel_hi(#{slot})\nld t0, %pcrel_lo(1b)(t0)\njr t0\n"
+    end
+    tool(*flags,'-x','assembler','-','-o','iat.o',input: asm)
+    File.write('page.ld',<<~LD)
+      #{defs}
+      SECTIONS {
+        . = #{PE::BASE+PE::TEXT};
+        .text : { *(.text .text.*) }
+        . = ALIGN(4096);
+        .data : {
+          *(.anchor)
+          *(.rodata* .srodata* .data* .sdata* .sbss* .bss* COMMON)
+        }
+        /DISCARD/ : { *(.comment .riscv.attributes .note* .eh_frame*) }
+      }
+      ASSERT(. <= #{PE::BASE+PE::MAX}, "Za duzy obraz")
+    LD
+    tool('ld.lld','-T','page.ld','--no-relax','-e','0','page.o','iat.o','-o','page.elf')
+    symbols = tool('llvm-nm','-g','-P','page.elf')
+    exports = {}
+    symbols.each_line do |line|
+      name,type,value = line.split
+      next unless type == 'T' && !imports.values.any? { |h| h.value?(name) }
+      exports[name] = value.hex-PE::BASE
+    end
+    abort 'Brak eksportów' if exports.empty?
+    text,data = %w[text data].map do |section|
+      tool('llvm-objcopy','-O','binary','-j',".#{section}",'page.elf',section)
+      File.binread(section)
+    end
+    file = PE.encode(text,data,exports,names)
+    PE.decode(file)
+    File.binwrite(target,file)
+  end
+end

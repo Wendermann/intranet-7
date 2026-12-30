@@ -18,6 +18,11 @@ path = "src/bin/przegladarka.rs"
 name = "tracer"
 path = "src/bin/tracer.rs"
 
+[[example]]
+name = "rv64"
+path = "src/rv64.rs"
+crate-type = ["cdylib"]
+
 [dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
 serde_json = "1"

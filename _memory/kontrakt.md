@@ -251,7 +251,7 @@ puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/prob
 - Wewnątrz symulacji płyną dokumenty YAML od `---` do `...`. `doc` odpowiada jednemu
   dokumentowi, `head` zawiera jego początek, `bytes` liczy bajty przed szyfrowaniem.
   Kolejność po CERT: opcjonalny `preamble` (mapa `yaml`, `style`, `until`), `meta` (tytuł),
-  `style` (tekst), kolejne `node` (mapa węzła bez dzieci,
+  `style` (tekst), opcjonalne fragmenty `program`, kolejne `node` (mapa węzła bez dzieci,
   `depth` na poziomie dokumentu, body = 0, tekst osobno) przeplatane `script` (Ruby),
   `load`, następnie `message`, `append` lub `error`. `load` nie kończy strumienia.
   `dom` może już zawierać część strony, kolejne wersje nadal najwyżej 15/s.
@@ -276,6 +276,7 @@ pages:
     preamble_style: strojenie.rs
     preamble_until: load
     scripts: [proba.rb]
+    programs: [glos.exe]
     styles: [proba.rs]
 ```
 `word` i `file` są obowiązkowe. Słowo to napis UTF-8, nie ścieżka; liczby i wyrazy
@@ -375,5 +376,55 @@ Po skryptach z manifestu `document` wysyła `load`, które dociera także do `wi
   i `broadcast_append(node, to: 'log')` dopisują węzeł do elementu o podanym id
   (bez `to:` do body) bez potrzeby obsługi wiadomości skryptem.
   Przykład działającej strony i serwera: `strony/proba/`.
+
+### EXE zamiast WebAssembly
+`programs` to opcjonalna lista plików względem katalogu usługi, osobna dla każdej
+strony. Przed pierwszym węzłem serwer wysyła każdy plik po kolei: dokumenty YAML
+`{program: glos.exe, offset: 0, last: false, base64: …}`. `offset` liczy bajty
+od początku pliku, najwyżej 288 bajtów na dokument przed Base64, `last` kończy plik.
+Nazwa i pozycja są na początku `doc.head` inspektora i w `plain` PDU DANE.
+Instancja korzysta wyłącznie z kompletnych plików odebranych przez to okno.
+
+```ruby
+Exe.instantiate_streaming('glos.exe', octave: ->(i) { 60+i }) do |instance|
+  note = instance.exports.pitch(3)
+  document.get_element_by_id('wynik').text_content = note.to_s
+  ptr = instance.exports.draw(note)
+  instance.memory.pixels(ptr,document.get_element_by_id('ekran').canvas)
+end
+```
+
+Bez bloku metoda zwraca instancję. Każda ma świeżą pamięć, zachowaną pomiędzy
+synchronicznymi wywołaniami. `memory.read(adres,n)` zwraca napis binarny,
+`write(adres,bajty)` przyjmuje napis lub tablicę. `u8`, `i8`, `u16`, `i16`,
+`u32`, `i32`, `u64`, `i64`, `f32`, `f64` czytają liczbę little-endian pod adresem,
+np. `memory.write_i32(adres,-7)` ją zapisuje. `pixels` czyta wierszami `w*h`
+bajtów 0–6 (w przykładzie 48×9), zastępuje tablicę canvasa i wywołuje `present`.
+
+Budowanie: `bin/zbuduj-exe strony/proba/glos.c strony/proba/glos.exe`.
+Wymaga clang, ld.lld, llvm-nm i llvm-objcopy. C bez libc, RV64IM LP64, bez F/D
+i kompresji instrukcji. Globalne funkcje są eksportami, pomocnicze oznacz `static`.
+Do 8 argumentów w a0–a7 i wynik w a0; na granicy Ruby używaj `long` albo wskaźników
+(adresy bajtowe). Ruby widzi liczby ze znakiem, przy zapisie zostają niskie 64 bity.
+Niezdefiniowane `extern long foo(long)` importuje `env.dll!foo` z `{foo: ->(x) { … }}`.
+`echo__plus` oznacza `echo.dll!plus`, np. `{echo: {plus: ->(a,b) { a+b }}}`.
+Liczbę argumentów określa `arity` funkcji Ruby (zmienna: 8), wynik `nil` oznacza 0.
+Import może czytać pamięć, ale nie wywoła ponownie zajętej instancji.
+Wbudowane `KERNEL32.dll`: `WriteConsoleA(handle,ptr,n,written,0)` wypisuje do
+4096 bajtów UTF-8 do konsoli i opcjonalnie zapisuje długość u32 pod `written`;
+`ExitProcess(kod)` kończy tylko bieżące wywołanie, zwracając kod.
+
+Ładowacz przyjmuje profil PE32+ 0x5064 tego kodera (stała baza 0x10000, sekcje
+`.idata`, `.text`, `.data`, `.edata`, importy i eksporty po nazwie). Obraz do
+1 MiB, pamięć 2 MiB ze stosem od góry, 2 mln kroków na eksport, również przez
+importy. Obowiązuje też limit czasu skryptu. Błędy pliku, DLL, instrukcji, adresu
+i budżetu są wyjątkami Ruby. Kod gościa nie wykonuje wywołań systemowych hosta.
+
+Start przez `bin/przegladarka` lub `bin/tracer` buduje też `librv64.so`
+(`cargo build --release --example rv64` w `okna`). Rdzeń ładuje ją przez Fiddle
+tylko do odczytu; `INTRANET_RV64` może wskazać inną ścieżkę biblioteki przed
+uruchomieniem. Bez niej działa interpreter Ruby. W bwrap nie ma kompilacji.
+`ruby testy/wszystkie.rb` obejmuje testy EXE i porównanie rejestrów i danych
+z opcjonalnym `qemu-system-riscv64`; przy dostępnej bibliotece sprawdza oba silniki.
 
 izbi

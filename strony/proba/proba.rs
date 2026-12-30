@@ -50,6 +50,8 @@ fn render(page: Page, stage: &mut Stage) {
                     stage.place(&el, 0, 11, 19, night);
                     stage.place(el, 0, 6, 19, gold);
                 }
+                "canvas" => { stage.place(el, 0, 43, 14, mint); }
+                "small" => { stage.place(el, 0, 68, 14, paper); }
                 "p" => {
                     let age = el.age();
                     let pulse = sqrt(el.number("gain")) * max(0, 1-age/0.85);

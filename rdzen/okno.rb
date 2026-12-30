@@ -1,4 +1,5 @@
 require_relative 'dom'
+require_relative 'exe'
 
 module Scripts
   FORBIDDEN = %i[exit! exit abort exec fork _fork system ` spawn kill].freeze
@@ -124,6 +125,7 @@ end
 
 class Window
   include Scripts
+  attr_reader :programs
   Navigator = Data.define(:device)
   Performance = Data.define(:clock,:origin) do
     def now = clock.now-origin
@@ -140,6 +142,8 @@ class Window
     context(%i[window document location location= history local_storage console stream
                send_data fetch scroll_to audio_stop add_event_listener remove_event_listener
                alert confirm prompt navigator performance open log info warn error on_click on_click= dispatch_event])
+    @programs = Programs.new(self)
+    window.class.const_set(:Exe,@programs)
   end
   def next_id = @uid += 1
   def window = @scope.receiver
