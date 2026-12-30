@@ -110,4 +110,17 @@ jasnego sanktuarium na polanie z niebem według prawdziwej godziny.
   atrybutów (dziś DOM idzie najwyżej 15 razy na sekundę, a kamera potrzebuje około 60).
 - Dźwięk z banku orkiestrowego.
 
+# Etap 2c: `.exe` dla Windows na RISC-V zamiast WASM
+Pełny stos: YAML = HTML, Ruby = JS, pseudo-Rust = styl, **`.exe` (PE32+, maszyna RISCV64 0x5064) = WASM**.
+- Plik jest prawdziwym PE: nagłówek MZ, zaślepka DOS, sekcje, tablica eksportów i importów. `file` i `llvm-readobj`
+  mają go rozpoznać. Windows na RISC-V nigdy nie wyszedł i to jest puenta.
+- Rola dokładnie jak WASM: strona dostaje `.exe` strumieniem przez symulowaną sieć, Ruby tworzy instancję, woła
+  eksporty (`instance.exports.nazwa(…)`), czyta i pisze jej pamięć, podaje funkcje Ruby jako importy.
+- Wykonuje go własny emulator RV64IM (z F/D, jeśli potrzebne), nie wine ani qemu. Program widzi tylko swoją pamięć
+  i podane importy; limit pamięci i kroków. Z „Windows” istnieje tylko garstka funkcji KERNEL32.dll
+  (konsola, zakończenie procesu), resztę zgłasza jako brakującą DLL.
+- Ustalone na tej maszynie: clang i rustc generują kod riscv64, ale tylko jako ELF. Zamianę na PE robi więc własne
+  narzędzie projektu. Gotowe `.exe` są w repo razem ze źródłami, żeby nikt nie musiał mieć kompilatora.
+- Używają go strony, które liczą dużo: demoscena, gra 3D, shrine Cirno, centrum bezpieczeństwa.
+
 izbi
