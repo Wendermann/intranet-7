@@ -92,4 +92,22 @@ Projekt-żart: intranet, w którym Ruby zastępuje JS, YAML zastępuje HTML, a (
 - Rdzeń (wykonuje Ruby ze stron) ma działać w piaskownicy bwrap, gdy jest dostępna: bez sieci, bez katalogu
   domowego, zapis tylko do `dane/`. `dane/` jest poza gitem.
 
+# Etap 3b: gra 3D w stylu izbi.church
+Wzór (tylko klimat, bez kopiowania kodu, tekstów i grafik): pierwszoosobowy spacer przez mroczną świątynię,
+czerwona droga między obeliskami, znicze, iskry, siatkowe bryły na niebie, monolit z inskrypcją, przejście do
+jasnego sanktuarium na polanie z niebem według prawdziwej godziny.
+- **Sam spacer**: zwiedzanie, inskrypcje, przejścia między światami. Nie da się przegrać.
+- **Własna mitologia**, żadnych postaci ze wzoru ani imion mogących wskazywać prawdziwe osoby:
+  Siedem Septetów, Router-Strażnik, Ósemka (cyfra, która w systemie siódemkowym nie ma prawa istnieć).
+- **Gładkie bryły z mgłą i iskrami**, światło zniczy, linie starego monitora.
+- **Wielu graczy**: karta na innym komputerze w symulacji to drugi gracz, widoczny jako zjawa; pozycje jadą
+  strumieniem przez symulowaną sieć.
+- **Tylko złoty stos**: świat (mapa, bryły, napisy) w YAML, który dopływa strumieniem; ruch, kolizje i zdarzenia
+  w Ruby strony przez DOM i zdarzenia klawiatury/myszy; rysowanie w pseudo-Ruście. Bez HTML, JS, CSS i gotowych
+  silników 3D. Okno dostaje wyłącznie ogólne słowa głębi w języku sceny (kamera, bryły, mgła, światło), nic
+  specyficznego dla tej gry.
+- Wymaga po drodze: blokady kursora (jak pointer lock), kilku klawiszy naraz i szybkiej ścieżki dla zmian
+  atrybutów (dziś DOM idzie najwyżej 15 razy na sekundę, a kamera potrzebuje około 60).
+- Dźwięk z banku orkiestrowego.
+
 izbi
