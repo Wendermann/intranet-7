@@ -22,6 +22,7 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
   - `status`: tekst po polsku; `secure`: `none|ok|bad`; `cert`: `{subject,issuer,n,e,sha,signature,valid,note}` lub null
 - `dom` `{tab,rev,root:NODE,reveal?:bool}` – całe drzewo, najwyżej 15/s. `reveal:true`
   pozwala zdjąć preambułę dopiero w tej samej klatce, w której jest już co narysować.
+  Ukryta karta nie dostaje kolejnych drzew, dopóki znów nie jest widoczna.
 - `preamble` `{tab,origin?,comparison,root?:NODE,source?,token?}` – osobny, nieaktywny
   widok, bez zdarzeń. `origin`: `cache` lub `server`. `waiting` pokazuje wersję z pamięci,
   `first`, `hard`, `replaced` pokazują nową z serwera (`root`, `source` i `token` w komplecie).
@@ -61,8 +62,12 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
 - `suggest{tab,query}` – podpowiedzi bez wysyłania pakietów; strzałki zaznaczają pozycję,
   Enter otwiera ją albo wysyła wpisany tekst przez `navigate`.
 - `event{tab,node,type,detail}` – `click{x,y}` `input{value}` `change{value}` `submit` `keydown{key}` `keyup{key}`
+  Enter w polu tekstowym: najpierw `change` i `submit`, potem `keydown`, żeby skrypt mógł wyczyścić pole.
   `mouseenter` `mouseleave` `mousemove{x,y}` (x,y w pikselach canvasa) `resize{w,h}` (node null = document)
+  `pull{dx,dy}` po puszczeniu przeciągnięcia dłuższego niż 3 punkty, `wheel{dy}` najwyżej co 60 ms
   - `mouseenter/mouseleave/mousemove` tylko gdy węzeł ma to zdarzenie w `on`
+  - `pull` i `wheel` dostaje najbliższy przodek (albo sam węzeł), który ich nasłuchuje
+- `visibility{on}` – okno zwinięte albo zasłonięte; nieaktywna karta też jest ukryta
 - `eval{tab,code,selected}` – konsola Ruby; `set_yaml{tab,node,yaml}` – podmiana węzła z inspektora
 - `answer{id,value}`; `get_sources{tab}`; `favorite{url,title,on}`; `clear_history`; `continue_insecure{tab}`
 - `style_report{tab,errors:[tekst]}` – błędy kompilatora stylu, rdzeń odsyła je jako `console`
@@ -144,6 +149,7 @@ jest osobnym przykładem, nie wywołuj wszystkich na jednym elemencie.
 | `stage.star(30,40,15,5,0.4,ink);` | Gwiazda: środek, promień, liczba ramion, stosunek promieni. |
 | `stage.rock(30,40,15,11,2,ink);` | Bryła o nieregularnym obrysie: środek, promień, liczba wierzchołków, faza deformacji. |
 | `stage.thread(0,0,70,40,2,ink);` | Nić od x1,y1 do x2,y2 o grubości 2. |
+| `stage.rect(40,30,80,24,ink);` | Wypełniony prostokąt: środek, szerokość, wysokość. Obraca się z grupą. |
 | `stage.tie("sun","moon",1,ink);` | Nić między punktami wystawienia dwóch oryginałów z id w DOM, również w różnych grupach. Po rysowaniu, brak końca = pomiń. |
 | `stage.group(300,250,t,1.2) { ... }` | Przenieś początek, obróć o t i powiększ 1,2 razy. Grupy można zagnieżdżać. |
 | `stage.orbit(120,t) { ... }` | Przesuń początek po okręgu: promień, kąt. Nie obraca eksponatów. |
@@ -152,16 +158,22 @@ jest osobnym przykładem, nie wywołuj wszystkich na jednym elemencie.
 | `stage.note("Północ",70,50,16,ink);` | Napis bez DOM, środek x,y, wielkość pisma, tusz. |
 | `stage.place(el,70,50,16,ink);` | Wystaw element na środku x,y. Rozpoznaje instrumenty DOM poniżej. |
 | `let dy = stage.read(el,20,40,18,580,ink);` | Składaj od lewego górnego x,y, pismo 18, długość wiersza 580, zwraca zajętą wysokość. |
+| `let h = stage.measure(&el,18,580);` | Wysokość tekstu przy danym piśmie i szerokości, bez rysowania. |
+| `let dy = stage.write(el,20,40,18,580,ink);` | Pole tekstowe bez ramki, od lewego górnego x,y; zwraca wysokość. |
 | `stage.arc(el,300,250,24,130,-1.57,ink);` | Tekst po okręgu: środek, pismo, promień, kąt środka napisu. |
 | `stage.spiral(el,300,250,18,50,0,32,ink);` | Środek, pismo, promień startowy, kąt startowy, przyrost promienia na obrót. |
 | `stage.wave(el,300,250,20,9,180,t,ink);` | Środek, pismo, amplituda, długość fali, faza. |
+| `stage.handle(&el,70,50,120,40);` | Niewidoczny prostokąt trafień: środek, szerokość, wysokość. |
 
 Odczyty: `stage.w()`, `stage.h()` to rozmiary dostępnego obszaru; `stage.mouse_x()`, `stage.mouse_y()`
 to mysz w bieżącej grupie. `stage.wheel()` sumuje pionowe obroty w punktach. Przeciągaj płaszczyznę
 lub użyj Shift i kółka; bez programu wystarczy samo kółko. `let t = stage.time();` to sekundy karty,
 `el.age()` sekundy od pierwszego pojawienia się w DOM, `el.touched()` wskazanie w poprzedniej klatce.
 `el.tag()` i `el.id()` zwracają napisy, `el.attr("voice")` napis (brak = pusty), `el.number("phase")`
-liczbę (brak lub niepoprawna = 0). Animacja: `stage.group(200,100,sin(t)*0.1,1) { stage.place(el,0,0,18,ink); }`.
+liczbę (brak lub niepoprawna = 0). `el.glide("turn")` dogania wartość atrybutu, `el.rise(0.4)` rośnie
+od 0 do 1 przez tyle sekund od pojawienia się, `el.held()` czy element jest trzymany, `el.pull_x()`
+i `el.pull_y()` to przesunięcie chwytu w układzie elementu. Animacja: `stage.group(200,100,sin(t)*0.1,1) { stage.place(el,0,0,18,ink); }`.
+Przeciąganie elementu z nasłuchem `pull` nie przesuwa płaszczyzny.
 
 `place` i `read` wybierają instrument po tagu. Przykłady w formacie pliku YAML:
 - `{tag: p, children: ["Idź ", {tag: a, href: "> proba me izbi", text: "tutaj"}, " albo zostań."]}`.
@@ -262,6 +274,7 @@ puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/prob
   Niezgodna suma lub wadliwy blok: odrzucenie bez ACK i retransmisja. Kolizje są możliwe.
   Okno 4 w każdą stronę. `TETNO` co 2 s, brak pakietów
   przez ponad 8 s daje `dried`. RSA-3 i skrót 2-bitowy są żartem, nie zabezpieczeniem.
+  Na żywo treść strony dopływa przez około 0,7 s (`Stream::LOAD`); w trybie `sim` bez tej zwłoki.
 
 ## Format usługi
 W `strony/NAZWA/site.yaml` umieść mapę z listą `pages`. Przykład:
@@ -281,8 +294,8 @@ pages:
 ```
 `word` i `file` są obowiązkowe. Słowo to napis UTF-8, nie ścieżka; liczby i wyrazy
 specjalne YAML ujmuj w cudzysłowy. `title` domyślnie równa się `word`. Opcjonalne
-`description` strony zastępuje domyślny opis podany na poziomie usługi. Listy skryptów
-i stylów są opcjonalne. Style są łączone, każdy skrypt dociera osobno po statycznej
+`description` strony zastępuje domyślny opis podany na poziomie usługi. `ring: true`
+włącza stronę do webringu. Listy skryptów i stylów są opcjonalne. Style są łączone, każdy skrypt dociera osobno po statycznej
 treści w kolejności z manifestu. Pliki wczytywane względem katalogu
 usługi z manifestu przed nawigacją. `bad_signature: true` na poziomie manifestu
 pozwala pokazać ostrzeżenie certyfikatu. Program stylu dostaje okno, rdzeń go nie wykonuje.
@@ -332,6 +345,8 @@ Po skryptach z manifestu `document` wysyła `load`, które dociera także do `wi
   Wywołania `exit!`, `abort`, `exec`, `fork`, `system` i backticków zgłaszają błąd konsoli.
   Tylko zaufany kod: wspólna maszyna Ruby (w tym `$globalne` i jawne modyfikacje obcych klas).
   Blokady wywołań i limit 150 ms nie są piaskownicą. Bez bwrap proces ma prawa użytkownika.
+  `Scripts#run` wolno zagnieżdżać (`discover` woła skrypt z wnętrza już działającego `run`):
+  drugi TracePoint nie wstaje, a limit 150 ms zostaje ten zewnętrzny.
 - `document.body`, `get_element_by_id`, `query_selector`, `query_selector_all`
   (tag, `*`, `.class`, `#id`, `[key=value]`, potomkowie, przecinki, `>`, `+`, `~`,
   `:first-child`, `:last-child`, `:nth-child(liczba)`, `:not(selektor)`),
@@ -357,8 +372,12 @@ Po skryptach z manifestu `document` wysyła `load`, które dociera także do `wi
   `disconnect`. Rekordy to hashe z kluczami `:target`, `:type`, `:attribute_name`.
 - `set_timeout(ms)`, `set_interval(ms)`, `request_animation_frame { |ms| ... }` z blokiem;
   `clear_timeout(id)`, `clear_interval(id)`, `cancel_animation_frame(id)`. Czas symulacji.
-  `navigator.device` (id), `performance.now` (ms od utworzenia strony), `open(url)`
-  otwiera nową kartę. `location.href`, `location.search`, `location.assign/replace/reload`, `history.back/forward/go`,
+  `navigator.device` (id), `navigator.name` i `navigator.network`, `document.hidden`
+  oraz zdarzenie `visibilitychange`, `performance.now` (ms od utworzenia strony), `open(url)`
+  otwiera nową kartę. `discover { |places| ... }` oddaje spis znanych stron
+  (`word,title,description,url,address,ring,device,network,here`) i woła blok przy każdej zmianie;
+  ukryta karta nie pyta sieci. `webring.next`, `webring.previous` i `webring.random` przechodzą
+  po stronach z `ring: true`. `location.href`, `location.search`, `location.assign/replace/reload`, `history.back/forward/go`,
   `history.push_state(data,title,url)`, `history.replace_state(data,title,url)`,
   `history.state`, `history.length`. `local_storage` to trwały hash urządzenia i usługi.
   Używaj kluczy napisowych i wartości JSON. `console.log/info/warn/error`, `scroll_to(x,y)`,
@@ -371,7 +390,8 @@ Po skryptach z manifestu `document` wysyła `load`, które dociera także do `wi
 - Opcjonalny `server.rb` startuje raz dla pary urządzenie–katalog przy pierwszym kliencie.
   Ma wspólne timery i trwały hash `storage`. `on_open { |client| ... }`,
   `on_message { |client, value| ... }`, `on_close { |client| ... }`. Po ostatnim
-  `on_close` rdzeń usuwa timery i instancję. `client.send_data(value)` odpowiada jednej
+  `on_close` rdzeń usuwa timery i instancję. `client.device` i `client.name` wskazują kartę.
+  `performance.now` to ms zegara od startu serwera. `client.send_data(value)` odpowiada jednej
   karcie, `broadcast(value)` wszystkim. `client.append({tag: 'p', text: 'Hej'}, to: 'log')`
   i `broadcast_append(node, to: 'log')` dopisują węzeł do elementu o podanym id
   (bez `to:` do body) bez potrzeby obsługi wiadomości skryptem.
@@ -426,5 +446,7 @@ tylko do odczytu; `INTRANET_RV64` może wskazać inną ścieżkę biblioteki prz
 uruchomieniem. Bez niej działa interpreter Ruby. W bwrap nie ma kompilacji.
 `ruby testy/wszystkie.rb` obejmuje testy EXE i porównanie rejestrów i danych
 z opcjonalnym `qemu-system-riscv64`; przy dostępnej bibliotece sprawdza oba silniki.
+Okno testowe przyjmuje `--size W,H`, `--drag X,Y:X,Y@SEKUNDY` i `--write TEKST@SEKUNDY`
+(końcówka `\n` wciska Enter). `--click` i `--drag` liczą punkty całego okna.
 
 izbi

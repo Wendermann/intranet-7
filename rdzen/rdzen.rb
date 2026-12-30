@@ -203,7 +203,11 @@ class Client
   def net = core.net
   def clock = core.clock
   def data = core.store.data
-  def tabs = emit('tabs',tabs: @tabs.values.map(&:state),active: @active)
+  def tabs
+    emit('tabs',tabs: @tabs.values.map(&:state),active: @active)
+    show_active
+  end
+  def show_active = @tabs.each { |id,tab| tab.hidden = @hidden || id != @active }
   def library = emit('library',favorites: data['favorites'],history: data['history'])
   def visit(state)
     data['history'].unshift(state.slice(:title,:url).transform_keys(&:to_s).merge('time'=>Time.now.to_i))
@@ -246,7 +250,12 @@ class Client
     end
   end
   def flush(now) = @tabs.each_value { |t| t.flush(now) }
-  def refresh_search = @tabs.each_value(&:publish_search)
+  def refresh_search
+    @tabs.each_value do |tab|
+      tab.publish_search
+      tab.publish_places
+    end
+  end
   def dirty? = @tabs.values.any?(&:dirty?)
   def time
     emit('clock',now: clock.now,mode: clock.mode,playing: clock.playing,speed: clock.speed)
@@ -307,6 +316,9 @@ class Client
       @active = @tabs.keys.last if @active == id
       @tabs.empty? ? new_tab(nil) : tabs
     when 'activate' then @active = id if @tabs[id]; tabs
+    when 'visibility'
+      @hidden = m[:on] == false
+      show_active
     when 'answer' then @answers.delete(m[:id])&.call(m[:value])
     when 'favorite'
       tab = @tabs[id]

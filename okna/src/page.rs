@@ -9,6 +9,14 @@ pub fn find(node: &Value, u: u64) -> Option<&Value> {
     }
     list(&node["c"]).iter().find_map(|c| find(c, u))
 }
+/// Najbliższy przodek (lub sam węzeł), który nasłuchuje zdarzenia.
+pub fn listener(node: &Value, u: u64, kind: &str) -> Option<u64> {
+    let own = || list(&node["on"]).iter().any(|x| s(x) == kind).then(|| id(&node["u"]));
+    if id(&node["u"]) == u {
+        return own();
+    }
+    list(&node["c"]).iter().find(|c| find(c, u).is_some()).and_then(|c| listener(c, u, kind).or_else(own))
+}
 pub fn yaml(node: &Value) -> String {
     fn write(out: &mut String, node: &Value, prefix: &str) {
         if s(&node["tag"]) == "#text" {
@@ -51,6 +59,7 @@ pub struct Page {
     warned: HashSet<String>,
     last_size: Vec2,
     held: Option<Hit>,
+    wheel: (f32, f64),
     dirty: bool,
 }
 fn image(ctx: &Context, v: &mut View, u: u64, data: &Value) {
@@ -101,6 +110,7 @@ impl Page {
                 v.fields.retain(|u, _| alive.contains(u));
                 v.born.retain(|u, _| alive.contains(u));
                 v.images.retain(|u, _| alive.contains(u));
+                v.glides.get_mut().retain(|(u, _), _| alive.contains(u));
                 if !alive.contains(&v.focus) {
                     v.focus = 0;
                     self.dirty = false;
@@ -179,12 +189,15 @@ impl Page {
             }
             ui.input(|i| {
                 v.mouse = i.pointer.interact_pos().unwrap_or(area.center());
+                if let Some(g) = v.grab.as_mut().filter(|g| g.held) {
+                    g.offset = g.frame.inverse(v.mouse) - g.frame.inverse(g.start);
+                }
                 let delta = i.smooth_scroll_delta;
                 v.wheel += delta.y;
                 if self.program.is_none() || i.modifiers.shift {
                     v.pan -= delta
                 }
-                if response.dragged() && self.held.is_none() {
+                if response.dragged() && self.held.is_none() && v.grab.as_ref().is_none_or(|g| !g.held) {
                     v.pan -= i.pointer.delta()
                 }
             });
@@ -192,6 +205,7 @@ impl Page {
             v.mouse = area.center()
         }
         let mut hit = None;
+        let mut scene_hit = vec![];
         let mut lens = None;
         for pass in 0..2 {
             let mut scene = crate::scene::Scene::new(ui.painter().clone(), area, v, lens);
@@ -213,6 +227,7 @@ impl Page {
             scene.finish();
             if enabled && lens.is_none_or(|(r, _)| r.contains(v.mouse)) {
                 hit = scene.hits.iter().rev().find(|h| h.contains(v.mouse)).copied();
+                scene_hit = std::mem::take(&mut scene.hits);
             }
             if pass == 1 {
                 ui.painter().rect_stroke(
@@ -259,6 +274,42 @@ impl Page {
             if ui.input(|i| i.pointer.primary_pressed()) && s(&node["a"]["type"]) == "range" {
                 self.held = hit
             }
+        }
+        if let Some(grab) = &mut v.grab
+            && grab.held
+        {
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+            if !ui.input(|i| i.pointer.primary_down()) {
+                grab.held = false;
+                if grab.offset.length() > 3. {
+                    event(grab.node, "pull", json!({"dx":grab.offset.x,"dy":grab.offset.y}));
+                }
+                ui.ctx().request_repaint();
+            }
+        } else if let Some(h) = hit
+            && let Some(node) = listener(&self.root, hovered, "pull")
+        {
+            if node == hovered {
+                ui.ctx().set_cursor_icon(CursorIcon::Grab)
+            }
+            if ui.input(|i| i.pointer.primary_pressed()) {
+                // Układ chwytu to układ samego elementu, także gdy mysz trafiła w potomka.
+                let owner = scene_hit.iter().rev().find(|x| x.node == node).copied().unwrap_or(h);
+                v.grab = Some(Grab { node, frame: owner.frame, start: v.mouse, offset: Vec2::ZERO, held: true });
+            }
+        }
+        // Kółko najwyżej co 60 ms, z sumą obrotu od poprzedniego zdarzenia.
+        if enabled && !ui.input(|i| i.modifiers.shift) {
+            self.wheel.0 += ui.input(|i| i.smooth_scroll_delta.y);
+        }
+        let now = ui.input(|i| i.time);
+        if self.wheel.0 != 0. && now - self.wheel.1 > 0.06 {
+            if let Some(node) = listener(&self.root, hovered, "wheel") {
+                event(node, "wheel", json!({"dy":self.wheel.0}));
+            }
+            self.wheel = (0., now);
+        } else if self.wheel.0 != 0. {
+            ui.ctx().request_repaint();
         }
         if let Some(h) = self.held {
             if let Some(node) = find(&self.root, h.node) {
@@ -312,12 +363,17 @@ impl Page {
         let u = v.focus;
         let node = find(&self.root, u).unwrap_or(&Value::Null);
         let multi = s(&node["tag"]) == "textarea";
+        let field = multi || (s(&node["tag"]) == "input" && !matches!(s(&node["a"]["type"]), "checkbox" | "range"));
         for ev in ui.input(|i| i.events.clone()) {
-            if let Event::Key { key, pressed, .. } = &ev {
+            // Enter w polu: najpierw change/submit, potem keydown. Inaczej change
+            // nadpisuje wartość, którą skrypt właśnie wyczyścił w keydown.
+            let enter_commit = field && !multi && matches!(&ev, Event::Key { key: Key::Enter, pressed: true, .. });
+            if let Event::Key { key, pressed, .. } = &ev
+                && !enter_commit
+            {
                 event(u, if *pressed { "keydown" } else { "keyup" }, json!({"key":key.name()}));
             }
-            if !multi && (s(&node["tag"]) != "input" || matches!(s(&node["a"]["type"]), "checkbox" | "range"))
-            {
+            if !field {
                 continue;
             }
             let Some((_, x)) = v.fields.get_mut(&u) else { continue };
@@ -358,6 +414,7 @@ impl Page {
                 Event::Key { key: Key::Enter, pressed: true, .. } => {
                     event(u, "change", json!({"value":x}));
                     event(u, "submit", json!({}));
+                    event(u, "keydown", json!({"key":"Enter"}));
                     self.dirty = false;
                     continue;
                 }

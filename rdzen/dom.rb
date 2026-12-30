@@ -191,6 +191,7 @@ class Node
   def title=(text)
     tag == 'document' ? view.title = text : self['title'] = text
   end
+  def hidden = view.hidden?
   def dataset = @dataset ||= Dataset.new(self)
   def descendants = children.flat_map { |c| [c]+c.descendants }
   def elements = children.reject { |n| n.tag == '#text' }

@@ -4,7 +4,7 @@ use crate::{
 };
 use eframe::egui::{emath::Rot2, *};
 use serde_json::Value;
-use std::{collections::HashMap, f32::consts::TAU};
+use std::{cell::RefCell, collections::HashMap, f32::consts::TAU};
 mod controls;
 mod typecase;
 pub use controls::{decode, number};
@@ -45,8 +45,20 @@ impl Hit {
         self.rect.contains(self.frame.inverse(p).to_pos2())
     }
 }
+/// Element trzymany myszą. Po puszczeniu przesunięcie zanika w tym samym tempie,
+/// w jakim `glide` dogania nową wartość z DOM, więc rzecz nie skacze.
+pub struct Grab {
+    pub node: u64,
+    pub frame: Frame2,
+    pub start: Pos2,
+    pub offset: Vec2,
+    pub held: bool,
+}
+const EASE: f32 = 0.18;
 #[derive(Default)]
 pub struct View {
+    pub grab: Option<Grab>,
+    pub glides: RefCell<HashMap<(u64, String), (f32, f32)>>,
     pub animated: std::cell::Cell<bool>,
     pub time: f32,
     pub wheel: f32,
@@ -61,6 +73,26 @@ pub struct View {
     pub born: HashMap<u64, f32>,
     pub fields: HashMap<u64, (u64, String)>,
     pub images: HashMap<u64, TextureHandle>,
+}
+impl View {
+    pub fn advance(&mut self, dt: f32) {
+        self.time += dt;
+        let k = 1. - (-dt / EASE).exp();
+        for (at, to) in self.glides.get_mut().values_mut() {
+            *at += (*to - *at) * k;
+            if (*to - *at).abs() < to.abs().max(500.) * 1e-6 {
+                *at = *to;
+            }
+        }
+        if let Some(grab) = &mut self.grab
+            && !grab.held
+        {
+            grab.offset *= 1. - k;
+            if grab.offset.length() < 0.3 {
+                self.grab = None;
+            }
+        }
+    }
 }
 pub struct Scene<'a> {
     pub p: Painter,
@@ -200,6 +232,32 @@ impl Stage for Scene<'_> {
     fn touched(&self, node: u64) -> bool {
         node == self.v.hover
     }
+    fn held(&self, node: u64) -> bool {
+        self.v.grab.as_ref().is_some_and(|g| g.held && g.node == node)
+    }
+    fn pull(&self, node: u64) -> Vec2 {
+        let Some(grab) = self.v.grab.as_ref().filter(|g| g.node == node) else { return Vec2::ZERO };
+        if !grab.held {
+            self.v.animated.set(true);
+        }
+        grab.offset
+    }
+    fn glide(&self, node: u64, key: &str, target: f32) -> f32 {
+        let mut glides = self.v.glides.borrow_mut();
+        let (at, to) = glides.entry((node, key.into())).or_insert((target, target));
+        *to = target;
+        if at != to {
+            self.v.animated.set(true);
+        }
+        *at
+    }
+    fn rise(&self, node: u64, seconds: f32) -> f32 {
+        let age = self.v.time - self.v.born.get(&node).copied().unwrap_or(self.v.time);
+        if age < seconds {
+            self.v.animated.set(true);
+        }
+        (age / seconds.max(0.001)).clamp(0., 1.)
+    }
     fn call(&mut self, name: &str, a: &[Val]) -> f32 {
         let f = self.f;
         let z = f.zoom;
@@ -256,10 +314,17 @@ impl Stage for Scene<'_> {
                 self.p.circle_filled(pt(0), (n(2) * z).max(0.), c);
             }
             "ring" => {
-                self.p.circle_stroke(pt(0), (n(2) * z).max(0.), Stroke::new(n(3) * z, c));
+                // egui rysuje obrys na zewnątrz promienia, a promień ma być środkiem linii.
+                self.p.circle_stroke(pt(0), ((n(2) - n(3) / 2.) * z).max(0.), Stroke::new(n(3) * z, c));
             }
             "thread" => {
                 self.p.line_segment([pt(0), pt(2)], Stroke::new(n(4) * z, c));
+            }
+            "rect" => {
+                let (hw, hh) = (n(2).abs() * 0.5, n(3).abs() * 0.5);
+                let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
+                    .map(|(x, y)| f.point(vec2(n(0) + x, n(1) + y)));
+                self.p.add(Shape::convex_polygon(corners.to_vec(), c, Stroke::NONE));
             }
             "tie" => self.ties.push((a[0].text().into(), a[1].text().into(), Stroke::new(n(2) * z, c))),
             "polygon" | "star" | "rock" => {
@@ -284,6 +349,13 @@ impl Stage for Scene<'_> {
                     read.then(|| n(4).max(1.)),
                 );
             }
+            "measure" => return self.height(a[0].node(), n(1).clamp(4., 200.), n(2)),
+            "handle" => {
+                let size = vec2(n(3), n(4)).abs();
+                let rect = Rect::from_center_size(Pos2::ZERO, size);
+                self.hit(id(&a[0].node()["u"]), f.child(xy(1), 0., 1.), rect, size, true);
+            }
+            "write" => return self.field(a[0].node(), f.child(xy(1), 0., 1.), n(3).clamp(4., 200.), n(4), c),
             "arc" | "wave" | "spiral" => self.curve(name, a, c),
             _ => unreachable!(),
         }
@@ -302,4 +374,29 @@ fn animation_only_when_clock_is_read() {
     assert!(view.animated.replace(false));
     scene.age(2);
     assert!(view.animated.get());
+}
+
+#[test]
+fn pull_and_glide_settle_together() {
+    let ctx = Context::default();
+    let mut view = View::default();
+    let grab = |held| Grab { node: 3, frame: Frame2::at(Pos2::ZERO), start: Pos2::ZERO, offset: vec2(80., 0.), held };
+    view.grab = Some(grab(true));
+    let look = |view: &View, target: f32| {
+        let scene = Scene::new(ctx.debug_painter(), Rect::EVERYTHING, view, None);
+        scene.glide(3, "at", target) + scene.pull(3).x
+    };
+    assert_eq!(look(&view, 0.), 80.);
+    view.advance(0.1);
+    assert_eq!(look(&view, 0.), 80.);
+    view.grab = Some(grab(false));
+    look(&view, 80.);
+    for _ in 0..200 {
+        view.advance(0.02);
+        assert!((look(&view, 80.) - 80.).abs() < 0.5);
+    }
+    assert!(view.grab.is_none());
+    view.animated.set(false);
+    assert_eq!(look(&view, 80.), 80.);
+    assert!(!view.animated.get());
 }

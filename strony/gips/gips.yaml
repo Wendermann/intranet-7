@@ -1,0 +1,28 @@
+---
+tag: body
+---
+tag: section
+id: cast
+turn: 0
+---
+tag: section
+id: desk
+children:
+  - {tag: input, id: note, placeholder: Napisz na gipsie, maxlength: 98}
+  - {tag: input, id: sign, placeholder: Podpis, maxlength: 21}
+  - {tag: p, id: blow, text: Podpisz i dmuchnij, on_click: blow}
+  - {tag: p, id: ink0, text: granat, on_click: "pick(0)"}
+  - {tag: p, id: ink1, text: bordo, on_click: "pick(1)"}
+  - {tag: p, id: ink2, text: butelka, on_click: "pick(2)"}
+  - {tag: p, id: ink3, text: sadza, on_click: "pick(3)"}
+  - {tag: p, id: hint, text: Obróć gips, żeby zobaczyć starsze podpisy}
+---
+tag: section
+id: chart
+children:
+  - {tag: h2, text: Karta przy łóżku}
+  - {tag: p, id: patient, text: 'Pacjent: Siódemka'}
+  - {tag: p, id: break, text: 'Skrętka pęknięta'}
+  - {tag: p, id: tally, text: Podpisów jeszcze nie zliczono}
+  - {tag: p, id: bedside, text: Przy łóżku cisza}
+  - {tag: small, id: notice, text: Marker schnie siedem sekund}

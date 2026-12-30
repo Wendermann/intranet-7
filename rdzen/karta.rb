@@ -23,7 +23,14 @@ class Tab
   def clock = @core.clock
   def emit(t,**fields) = @client.emit(t,tab: state[:id],**fields)
   def dirty = @dirty = true
-  def dirty? = @dirty
+  def dirty? = @dirty && !hidden?
+  def hidden? = @hidden
+  def hidden=(value)
+    return if @hidden == value
+    @hidden = value
+    view&.run { view.document.dispatch_event('visibilitychange') }
+  end
+  def names = [state[:device],network_of(state[:device])].map { |id| net.nodes[id][:name] }
   def ask(kind,**fields,&fn)
     gen = @generation
     @client.ask(state[:id],kind,fields) { |v| fn.call(v) if gen == @generation }
@@ -42,6 +49,7 @@ class Tab
     stream&.close
     view&.close
     @view = @stream = @sources = nil
+    @explorers = @places = @riding = nil
     @waiting = @preview = @page = @cached = @reveal = nil
     @dirty = false
     emit('audio_stop')
@@ -316,7 +324,7 @@ class Tab
     @source_nodes[depth] = copy
   end
   def flush(now)
-    return unless @dirty && view && now-@last_dom >= 1.0/15
+    return unless dirty? && view && now-@last_dom >= 1.0/15
     @dirty,@last_dom = false,now
     emit('dom',rev: @rev += 1,root: view.document.body&.wire || view.document.wire,reveal: !!@reveal)
   end

@@ -55,7 +55,8 @@ class Catalog
           suffix = Address.page(site[:grant],i)
           address = "#{d[:address]}:#{suffix}" if suffix && d[:address]
           status = address ? 'działa' : 'brak przydziału'
-          site[:pages] << {word:,title:,description:,address:,status:}
+          ring = item['ring'] == true
+          site[:pages] << {word:,title:,description:,address:,status:,ring:}
           next unless address
           sources = {yaml: read.call(item.fetch('file'))}
           scripts = Array(item['scripts']).map { |name| read.call(name) }
@@ -99,6 +100,8 @@ end
 class Stream
   WINDOW = 4
   RETRY = 450
+  # Na żywo serwer rozkłada treść strony na około 0,7 s, żeby było widać, jak dopływa.
+  LOAD = 700.0
   def initialize(tab,core,page,source)
     @tab,@core,@page,@source = tab,core,page,source
     @id = core.next_id
@@ -138,7 +141,7 @@ class Stream
 
   def start
     return unless @cert && !@started && !@closed
-    @started = true
+    @started = @loading = true
     sources = @page[:sources]
     if @page[:preamble]
       intro = Catalog.preamble(@page)
@@ -162,10 +165,15 @@ class Stream
     parts.each { |node| send_node(node,1) }
     @page[:scripts].each { |code| write(:down,{'script'=>code}) }
     write(:down,{'load'=>true})
+    @last_part = @channels[:down][:seq]
+    @pace = (LOAD/@last_part).clamp(3,40)
+    @loading = false
+    pump(:down)
     @key = @page[:origin]
     storage = @core.store.data['services'][@key] ||= {}
     @server = @core.servers[@key] ||= ServerScript.new(@clock,storage)
-    @client = Subscriber.new(self)
+    device = @tab.state[:device]
+    @client = Subscriber.new(self,device,@tab.net.nodes[device][:name])
     @server.join(@client,@page[:server])
     heartbeat
   rescue Psych::Exception,KeyError => e
@@ -235,12 +243,27 @@ class Stream
   end
 
   def pump(dir)
+    return if @loading && dir == :down
     ch = @channels[dir]
     until ch[:pending].empty?
       break if !ch[:sent].empty? && ch[:pending].first.first >= ch[:sent].keys.min + WINDOW
+      break if dir == :down && early?(ch[:pending].first.first)
       n,bits = ch[:pending].shift
       ch[:sent][n] = bits
       transmit(dir,n)
+    end
+  end
+
+  def early?(n)
+    return false if @clock.mode == 'sim' || n > @last_part
+    wait = @next_part.to_f-@clock.now
+    if wait <= 0
+      @next_part = @clock.now+@pace
+      return false
+    end
+    @waiting ||= @clock.after(wait) do
+      @waiting = nil
+      pump(:down) unless @closed
     end
   end
 

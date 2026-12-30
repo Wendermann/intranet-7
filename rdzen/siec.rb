@@ -180,7 +180,7 @@ class Network
 
   def services(id)
     nodes[id][:sites].flat_map { |site| site[:pages] || [] }.filter_map do |page|
-      page.slice(:word,:title,:description) if page[:address]
+      page.slice(:word,:title,:description,:address,:ring) if page[:address]
     end
   end
 

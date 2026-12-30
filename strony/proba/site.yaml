@@ -3,6 +3,7 @@ pages:
   - word: proba
     title: Próba głosu
     description: Stuknij i posłuchaj odpowiedzi. Wspólny licznik głosów na żywo.
+    ring: true
     file: proba.yaml
     preamble: strojenie.yaml
     preamble_style: strojenie.rs

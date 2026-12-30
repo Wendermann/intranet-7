@@ -1,0 +1,27 @@
+---
+tag: body
+---
+tag: section
+id: yard
+turn: 0
+lean: -1
+---
+tag: section
+id: left
+children:
+  - {tag: p, id: bot0, who: 0, open: 0.15, text: Sąsiad}
+  - {tag: p, id: bot1, who: 1, open: 0, text: Dozorca}
+---
+tag: section
+id: right
+children:
+  - {tag: p, id: bot2, who: 2, open: 0.55, text: Inżynier}
+  - {tag: p, id: bot3, who: 3, open: 0.2, text: Ciotka}
+---
+tag: section
+id: talk
+children:
+  - {tag: input, id: say, placeholder: Przypnij kartkę, maxlength: 140}
+  - {tag: p, id: hang, text: Wywieś, on_click: hang}
+  - {tag: p, id: folk, text: Domofon milczy}
+  - {tag: small, id: hint, text: ''}

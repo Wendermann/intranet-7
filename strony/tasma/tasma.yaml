@@ -1,0 +1,43 @@
+---
+tag: body
+---
+tag: section
+id: belt
+turn: 0
+gap: 171.5
+round: 2401
+---
+tag: section
+id: board
+children:
+  - {tag: h1, text: Czekam na ogłoszenia}
+  - {tag: p, text: 'Każde urządzenie samo mówi, co ma do pokazania. Zaraz pierwsze się odezwie.'}
+  - {tag: small, text: '>'}
+  - {tag: b, text: '–'}
+---
+tag: h2
+text: Odbiór miejsc
+---
+tag: p
+id: count
+text: Na taśmie jeszcze pusto
+---
+tag: p
+id: lost
+text: Wydaj losową
+on_click: ride_random
+---
+tag: p
+id: back
+text: Wstecz
+on_click: ride(-1)
+---
+tag: p
+id: onward
+text: Dalej
+on_click: ride(1)
+---
+tag: p
+id: hint
+text: Zdejmij walizkę z taśmy, żeby wejść
+on_click: enter

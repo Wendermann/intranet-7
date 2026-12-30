@@ -122,35 +122,106 @@ module Directory
     emit('search',**result)
   end
 
+  # Pyta routery wszystkich innych sieci. Zwraca {id => nazwa} zapytanych, a blok
+  # dostaje wiersze każdej sieci osobno, w miarę odpowiedzi.
+  def ask_networks(query)
+    device,gen = state[:device],@generation
+    asked = net.nodes.values.select do |d|
+      d[:kind] == 'router' && d[:address] && d[:on] && d[:id] != network_of(device) && !rejected?(network: d[:id])
+    end.to_h { |d| [d[:id],d[:name]] }
+    asked.each do |router,name|
+      net.send_packet(device,router,'PYTANIE',JSON.generate(query: query)) do |request|
+        next unless gen == @generation && net.nodes[router]
+        rows = ranked(known_by(router,router),JSON.parse(request).fetch('query'))
+        net.send_packet(router,device,'PYTANIE',JSON.generate(results: rows)) do |reply|
+          next unless gen == @generation
+          yield router,JSON.parse(reply,symbolize_names: true)[:results].map { |r| r.merge(source: name) }
+        end
+      end
+    end
+    asked
+  end
+
   def search(query)
     @query,@remote,@pending,@last_results = query,{},{},nil
     state[:title] = "Szukaj: #{query}"
     status('search','Wyniki wyszukiwania')
-    device,gen = state[:device],@generation
-    local = network_of(device)
-    net.nodes.each do |id,d|
-      next unless d[:kind] == 'router' && d[:address] && d[:on] && id != local
-      next if rejected?(network: id)
-      @pending[id] = d[:name]
+    gen = @generation
+    @pending = ask_networks(query) do |router,rows|
+      next unless @pending.delete(router)
+      @remote[router] = rows
+      publish_search
     end
     publish_search
-    @pending.keys.each do |router|
-      net.send_packet(device,router,'PYTANIE',JSON.generate(query: query)) do |request|
-        next unless gen == @generation && @pending.key?(router)
-        term = JSON.parse(request).fetch('query')
-        rows = ranked(known_by(router,router),term)
-        net.send_packet(router,device,'PYTANIE',JSON.generate(results: rows)) do |reply|
-          next unless gen == @generation && (name = @pending.delete(router))
-          @remote[router] = JSON.parse(reply,symbolize_names: true)[:results].map { |r| r.merge(source: name) }
-          publish_search
-        end
-      end
-    end
     clock.after(10_000) do
       if gen == @generation && !@pending.empty?
         @pending.clear
         publish_search
       end
     end
+  end
+
+  # Spis miejsc dla skryptu strony: od razu to, co znane, potem każda zmiana.
+  def discover(&block)
+    if @explorers
+      @explorers << block
+      block.call(@places) if @places
+    else
+      @explorers,@found,@silent = [block],{},{}
+      explore(@generation)
+    end
+  end
+
+  # Ukryta karta nie pyta. Sieć, która milczała przez całą rundę, znika ze spisu.
+  def explore(gen)
+    return unless gen == @generation
+    unless hidden?
+      @silent.each_key { |router| @found.delete(router) }
+      @silent = ask_networks('') do |router,rows|
+        @silent.delete(router)
+        @found[router] = rows
+        publish_places
+      end
+      @found.keep_if { |router,_| @silent.key?(router) }
+      publish_places
+    end
+    clock.after(7000) { explore(gen) }
+  end
+
+  def publish_places
+    return unless @explorers
+    rows = (local_rows+@found.values.flatten).reject { |row| rejected?(row) || !net.nodes[row[:device]] }
+    places = rows.uniq { |r| r[:url] }.sort_by { |r| r[:address] }.map do |r|
+      r.slice(:word,:title,:description,:url,:address,:ring).transform_keys(&:to_s)
+       .merge('device'=>net.nodes[r[:device]][:name],'network'=>net.nodes[r[:network]][:name],
+              'here'=>r[:address] == @page&.dig(:address))
+    end
+    return if places == @places
+    @places = places
+    @explorers.each { |block| block.call(places) }
+  end
+
+  # Webring: następne, poprzednie albo losowe miejsce z `ring: true`, według adresów.
+  def ride(step)
+    return if @riding
+    @riding = step
+    discover {}
+    depart(@generation,clock.now+1500)
+  end
+
+  def depart(gen,deadline)
+    return unless gen == @generation
+    return clock.after(50) { depart(gen,deadline) } if !@silent.empty? && clock.now < deadline
+    ring = Array(@places).select { |r| r['ring'] }
+    here = ring.index { |r| r['here'] }
+    target = if @riding == :random
+               ring.reject { |r| r['here'] }.sample
+             elsif here
+               ring[(here+@riding)%ring.size]
+             else
+               ring[@riding > 0 ? 0 : -1]
+             end
+    @riding = nil
+    target && !target['here'] ? navigate(target['url']) : view.warn('Pierścień jest na razie pusty')
   end
 end

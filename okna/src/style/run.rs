@@ -31,6 +31,18 @@ pub trait Stage {
     fn call(&mut self, name: &str, args: &[Val]) -> f32;
     fn age(&self, node: u64) -> f32;
     fn touched(&self, node: u64) -> bool;
+    fn held(&self, _node: u64) -> bool {
+        false
+    }
+    fn pull(&self, _node: u64) -> Vec2 {
+        Vec2::ZERO
+    }
+    fn glide(&self, _node: u64, _key: &str, target: f32) -> f32 {
+        target
+    }
+    fn rise(&self, _node: u64, _seconds: f32) -> f32 {
+        1.
+    }
 }
 struct Machine<'a, 'b> {
     stage: &'b mut dyn Stage,
@@ -195,6 +207,10 @@ impl<'a> Machine<'a, '_> {
                     "id(" => return Ok(S(s(&el["id"]).into())),
                     "age(" => self.stage.age(id(&el["u"])),
                     "touched(" => return Ok(B(self.stage.touched(id(&el["u"])))),
+                    "held(" => return Ok(B(self.stage.held(id(&el["u"])))),
+                    "pull_x(" => self.stage.pull(id(&el["u"])).x,
+                    "pull_y(" => self.stage.pull(id(&el["u"])).y,
+                    "rise(" => self.stage.rise(id(&el["u"]), x),
                     _ => {
                         let v = &el["a"][a[0].text()];
                         let text =
@@ -202,7 +218,12 @@ impl<'a> Machine<'a, '_> {
                         if method == "attr(" {
                             return Ok(S(text));
                         }
-                        text.parse().unwrap_or_default()
+                        let value = text.parse().unwrap_or_default();
+                        if method == "glide(" {
+                            self.stage.glide(id(&el["u"]), a[0].text(), value)
+                        } else {
+                            value
+                        }
                     }
                 }
             }

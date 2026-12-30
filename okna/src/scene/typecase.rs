@@ -34,6 +34,38 @@ impl Scene<'_> {
         );
         dims / f.zoom
     }
+    pub(super) fn height(&self, node: &Value, size: f32, width: f32) -> f32 {
+        let zoom = self.f.zoom;
+        let face = font(size * zoom);
+        let mut job = LayoutJob::simple(content(node), face.clone(), Color32::WHITE, width.max(1.) * zoom);
+        job.sections[0].format.line_height = Some(face.size * 1.5);
+        self.p.layout_job(job).size().y / zoom
+    }
+    /// Pole bez ramki: pismo leży wprost na tym, co narysowała strona.
+    pub(super) fn field(&mut self, node: &Value, f: Frame2, size: f32, width: f32, c: Color32) -> f32 {
+        let u = id(&node["u"]);
+        let value = self.v.fields.get(&u).map_or("", |v| v.1.as_str());
+        let active = self.v.focus == u;
+        let mut text = value.to_owned();
+        let mut ink = c;
+        if active && !self.v.select_all && text.is_char_boundary(self.v.caret) {
+            text.insert(self.v.caret, '|');
+        } else if text.is_empty() {
+            text = s(&node["a"]["placeholder"]).into();
+            ink = c.gamma_multiply(0.62);
+        }
+        let face = font(size * f.zoom);
+        let mut job = LayoutJob::simple(text, face.clone(), ink, width.max(1.) * f.zoom);
+        job.sections[0].format.line_height = Some(face.size * 1.5);
+        if active && self.v.select_all {
+            job.sections[0].format.background = c.gamma_multiply(0.25);
+        }
+        let g = self.p.layout_job(job);
+        let dims = vec2(width, (g.size().y / f.zoom).max(size * 1.5));
+        self.p.add(TextShape::new(f.origin, g, ink).with_angle(f.angle));
+        self.hit(u, f, Rect::from_min_size(Pos2::ZERO, dims), dims, true);
+        dims.y
+    }
     pub(super) fn paragraph(
         &mut self,
         node: &Value,

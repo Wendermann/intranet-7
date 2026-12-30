@@ -30,10 +30,21 @@ struct Options {
     url: Option<String>,
     shot: Option<String>,
     after: f32,
-    clicks: VecDeque<(f32, Pos2)>,
-    release: Option<Pos2>,
+    size: Option<Vec2>,
+    script: VecDeque<(f32, Vec<Event>)>,
     inspector: bool,
     typing: Option<String>,
+}
+fn point(arg: &str) -> Pos2 {
+    let (x, y) = arg.split_once(',').expect("X,Y");
+    pos2(x.parse().unwrap(), y.parse().unwrap())
+}
+fn button(pos: Pos2, pressed: bool) -> Vec<Event> {
+    let modifiers = Modifiers::NONE;
+    vec![Event::PointerMoved(pos), Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers }]
+}
+fn enter(pressed: bool) -> Event {
+    Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }
 }
 impl Options {
     fn parse() -> Self {
@@ -51,18 +62,41 @@ impl Options {
                 "--click" => {
                     let arg = next();
                     let (xy, t) = arg.split_once('@').expect("X,Y@SEKUNDY");
-                    let (x, y) = xy.split_once(',').expect("X,Y");
-                    o.clicks.push_back((t.parse().unwrap(), pos2(x.parse().unwrap(), y.parse().unwrap())));
+                    let t = t.parse().unwrap();
+                    o.script.push_back((t, button(point(xy), true)));
+                    o.script.push_back((t + 0.04, button(point(xy), false)));
                 }
+                "--drag" => {
+                    let arg = next();
+                    let (path, t) = arg.split_once('@').expect("X,Y:X,Y@SEKUNDY");
+                    let (a, b) = path.split_once(':').expect("X,Y:X,Y");
+                    let (a, b, t) = (point(a), point(b), t.parse::<f32>().unwrap());
+                    o.script.push_back((t, button(a, true)));
+                    for i in 1..=10 {
+                        let k = i as f32 / 10.;
+                        o.script.push_back((t + k * 0.4, vec![Event::PointerMoved(a + (b - a) * k)]));
+                    }
+                    o.script.push_back((t + 0.6, button(b, false)));
+                }
+                "--write" => {
+                    let arg = next();
+                    let (text, t) = arg.rsplit_once('@').expect("TEKST@SEKUNDY");
+                    let mut events = vec![Event::Text(text.trim_end_matches("\\n").into())];
+                    if text.ends_with("\\n") {
+                        events.extend([enter(true), enter(false)]);
+                    }
+                    o.script.push_back((t.parse().unwrap(), events));
+                }
+                "--size" => o.size = Some(point(&next()).to_vec2()),
                 _ => {
                     eprintln!(
-                        "przegladarka [--device ID] [--url URL] [--inspector] [--shot PLIK.png --after SEKUNDY] [--click X,Y@SEKUNDY]"
+                        "przegladarka [--device ID] [--url URL] [--inspector] [--shot PLIK.png --after SEKUNDY] [--size W,H] [--click X,Y@SEKUNDY] [--drag X,Y:X,Y@SEKUNDY] [--write TEKST@SEKUNDY]"
                     );
                     std::process::exit(2)
                 }
             }
         }
-        o.clicks.make_contiguous().sort_by(|a, b| a.0.total_cmp(&b.0));
+        o.script.make_contiguous().sort_by(|a, b| a.0.total_cmp(&b.0));
         o
     }
 }
@@ -96,6 +130,7 @@ struct App {
     restore: Value,
     restore_muted: bool,
     playing: bool,
+    hidden: bool,
 }
 impl App {
     fn new(ctx: &Context, mut opts: Options) -> Self {
@@ -120,6 +155,7 @@ impl App {
             restore: Value::Null,
             restore_muted: false,
             playing: true,
+            hidden: false,
         }
     }
     fn current(&self) -> &Value {
@@ -167,6 +203,7 @@ impl App {
                     self.states = Value::Null;
                     self.active = 0;
                     self.disconnected = true;
+                    self.hidden = false;
                 }
             }
             "suggestions" if key == self.active && msg["query"] == self.address.original => {
@@ -324,26 +361,20 @@ impl eframe::App for App {
         {
             input.events.push(Event::Text(text));
         }
-        let (pos, pressed) = if let Some(p) = self.opts.release.take() {
-            (p, false)
-        } else if self.opts.clicks.front().is_some_and(|x| elapsed >= x.0) {
-            let p = self.opts.clicks.pop_front().unwrap().1;
-            self.opts.release = Some(p);
-            (p, true)
-        } else {
-            return;
-        };
-        input.events.push(Event::PointerMoved(pos));
-        input.events.push(Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        });
+        // Po jednym kroku na klatkę, żeby przeciąganie przeszło przez wszystkie położenia.
+        if self.opts.script.front().is_some_and(|x| elapsed >= x.0) {
+            input.events.extend(self.opts.script.pop_front().unwrap().1);
+        }
     }
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+        let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
+        let hidden = minimized || ctx.input(|i| i.viewport().occluded == Some(true));
+        if self.hidden != hidden {
+            self.hidden = hidden;
+            self.client.send(json!({"t":"visibility","on":!hidden}));
+        }
+        if minimized {
             return;
         }
         for i in 0..512 {
@@ -363,7 +394,7 @@ impl eframe::App for App {
             let view = &mut self.tabs.get_mut(&self.active).unwrap().page.view;
             view.animated.set(false);
             if self.playing {
-                view.time += ctx.input(|i| i.stable_dt);
+                view.advance(ctx.input(|i| i.stable_dt));
             }
             if self.tabs[&self.active].questions.is_empty() {
                 self.shortcuts(&ctx)
@@ -412,10 +443,10 @@ impl eframe::App for App {
             });
         }
         let elapsed = self.start.elapsed().as_secs_f32();
-        if self.opts.release.is_some() || self.opts.typing.is_some() {
+        if self.opts.typing.is_some() {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
-        if let Some((t, _)) = self.opts.clicks.front() {
+        if let Some((t, _)) = self.opts.script.front() {
             ctx.request_repaint_after(Duration::from_secs_f32((t - elapsed).max(0.)));
         }
         if self.opts.shot.is_some() && elapsed < self.opts.after {
@@ -453,7 +484,7 @@ fn main() -> eframe::Result {
     }
     let opts = Options::parse();
     let viewport = ViewportBuilder::default()
-        .with_inner_size([1280., 800.])
+        .with_inner_size(opts.size.unwrap_or(vec2(1280., 800.)))
         .with_min_inner_size([780., 520.])
         .with_decorations(false);
     eframe::run_native(

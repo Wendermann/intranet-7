@@ -29,7 +29,7 @@ impl Preamble {
         }
         let view = &mut self.page.view;
         if playing {
-            view.time += ui.input(|i| i.stable_dt);
+            view.advance(ui.input(|i| i.stable_dt));
         }
         view.animated.set(false);
         view.mouse = area.center();

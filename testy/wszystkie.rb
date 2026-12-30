@@ -168,7 +168,9 @@ class SymulacjaTest < Minitest::Test
     @core.edit(t: 'connect',a: 'r5',b: 'router1')
     assert_equal 'r5',@net.nodes['router1'][:parent]
     @core.edit(t: 'service_grant',id: 'pc6',index: 0,grant: '4')
-    assert_equal ['3.0.6.1.2:2:4'],@core.catalog.pages.map { |p| p[:address] }
+    pc6 = @core.catalog.pages.select { |p| p[:device] == 'pc6' }
+    assert_equal ['3.0.6.1.2:2:4'],pc6.map { |p| p[:address] }
+    refute_empty @core.catalog.pages.reject { |p| p[:device] == 'pc6' }
     assert_raises(RuntimeError) { @core.edit(t: 'service_grant',id: 'pc6',index: 0,grant: '4:0 4:3') }
     @client.handle(t: 'new_tab')
     addresses = @client.instance_variable_get(:@tabs).values.map(&:source)
@@ -276,6 +278,7 @@ end
 
 require_relative 'odbior'
 require_relative 'szukanie'
+require_relative 'strony'
 require_relative 'preambula'
 require_relative 'glos'
 require_relative 'exe'

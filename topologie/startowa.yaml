@@ -12,8 +12,10 @@ devices:
   - {id: pc6, name: me, kind: server, sites: [{dir: proba, grant: '3:0'}], x: 490, y: 570}
   - {id: pc10, name: echo, kind: pc, x: 640, y: 580}
   - {id: r4, name: wp, kind: router, root: true, address: 4.0.0.0.1, x: 240, y: 430}
-  - {id: pc7, name: poczta, kind: server, x: 80, y: 430}
+  - {id: pc7, name: poczta, kind: server, sites: [{dir: gips, grant: '3:0'}], x: 80, y: 430}
   - {id: pc8, name: list, kind: pc, x: 210, y: 570}
+  - {id: pc11, name: kamienica, kind: server, sites: [{dir: podworko, grant: '3:0'}], x: 170, y: 60}
+  - {id: pc12, name: lotnisko, kind: server, sites: [{dir: tasma, grant: '3:0'}], x: 640, y: 50}
 links:
   - [r1, r2]
   - [r2, r3]
@@ -30,3 +32,5 @@ links:
   - [r4, pc7]
   - [r4, pc8]
   - [r3, pc10]
+  - [s1, pc11]
+  - [r2, pc12]

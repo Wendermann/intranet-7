@@ -1,0 +1,11 @@
+name: Kamienica podwórko
+pages:
+  - word: podwórko
+    title: Podwórko kamienicy
+    description: Czat sąsiadów. Wiadomości wiszą na sznurach, cztery osoby z okien odpowiadają.
+    ring: true
+    file: podworko.yaml
+    preamble: zmierzch.yaml
+    preamble_style: zmierzch.rs
+    scripts: [podworko.rb]
+    styles: [podworko.rs]

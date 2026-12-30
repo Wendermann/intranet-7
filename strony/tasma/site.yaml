@@ -1,0 +1,11 @@
+name: Lotnisko Septetów
+pages:
+  - word: taśma
+    title: Taśma bagażowa
+    description: Spis wszystkich miejsc intranetu. Każde krąży jako walizka, zdejmij ją i wejdź.
+    ring: true
+    file: tasma.yaml
+    preamble: rozruch.yaml
+    preamble_style: rozruch.rs
+    scripts: [tasma.rb]
+    styles: [tasma.rs]

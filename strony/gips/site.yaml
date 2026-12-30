@@ -1,0 +1,11 @@
+name: Izba gipsowa
+pages:
+  - word: gips
+    title: Gips na nodze routera
+    description: Wspólna księga gości. Podpisz gips markerem, wpisy widać u wszystkich na żywo.
+    ring: true
+    file: gips.yaml
+    preamble: rentgen.yaml
+    preamble_style: rentgen.rs
+    scripts: [gips.rb]
+    styles: [gips.rs]

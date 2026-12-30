@@ -108,6 +108,20 @@ fn s7_odd() {
 }
 
 #[test]
+fn strony_etapu_sie_kompiluja() {
+    for src in [
+        include_str!("../../strony/tasma/tasma.rs"),
+        include_str!("../../strony/tasma/rozruch.rs"),
+        include_str!("../../strony/gips/gips.rs"),
+        include_str!("../../strony/gips/rentgen.rs"),
+        include_str!("../../strony/podworko/podworko.rs"),
+        include_str!("../../strony/podworko/zmierzch.rs"),
+    ] {
+        compile(src).unwrap();
+    }
+}
+
+#[test]
 fn preamble_has_its_own_program() {
     let source = include_str!("../../strony/proba/strojenie.rs");
     let yaml = include_str!("../../strony/proba/strojenie.yaml");
@@ -117,6 +131,19 @@ fn preamble_has_its_own_program() {
     let root = json!({"u":1,"tag":"body","c":[{"u":2,"tag":"h1"},{"u":3,"tag":"p"}]});
     assert!(program.draw(&root,&mut stage).unwrap().is_empty());
     assert_eq!(stage.0.iter().filter(|(name,_)| name=="place").count(),2);
+}
+
+#[test]
+fn bubbling_to_listener() {
+    let root = json!({"u":1,"tag":"body","on":["wheel"],"c":[
+        {"u":2,"tag":"section","on":["pull"],"c":[{"u":3,"tag":"p"}]},{"u":4,"tag":"p"}]});
+    let find = |u, kind| okna::page::listener(&root, u, kind);
+    assert_eq!(find(3, "pull"), Some(2));
+    assert_eq!(find(3, "wheel"), Some(1));
+    assert_eq!(find(4, "pull"), None);
+    assert_eq!(find(9, "wheel"), None);
+    let body = json!({"u":1,"tag":"body","on":["pull"],"c":[{"u":4,"tag":"p"}]});
+    assert_eq!(okna::page::listener(&body, 4, "pull"), Some(1));
 }
 
 #[test]
@@ -130,7 +157,7 @@ fn demo_and_all_instruments() {
         {"u":8,"tag":"input","a":{"type":"range"}},
         {"u":9,"tag":"input","a":{"type":"checkbox"}},
         {"u":10,"tag":"textarea"},{"u":11,"tag":"img"},{"u":12,"tag":"video"},
-        {"u":13,"tag":"canvas"},{"u":14,"tag":"input"},{"u":15,"tag":"progress"}
+        {"u":13,"tag":"canvas"},{"u":14,"tag":"input"},{"u":16,"tag":"input","a":{"placeholder":"Pisz"}},{"u":15,"tag":"progress"}
     ]});
     let demo = compile(include_str!("../../strony/proba/proba.rs")).unwrap();
     let controls = compile(&program(
@@ -138,6 +165,7 @@ fn demo_and_all_instruments() {
         let ink=Ink::rgba(10,80,60,255);
         stage.lens(80,60,30,2);
         stage.polygon(10,10,10,7,ink);
+        stage.rect(40,40,24,16,ink);
         stage.rock(50,50,25,8,2,ink);
         stage.tie("one","two",1,ink);
         stage.group(10,10,0.6,1.5){
@@ -147,6 +175,11 @@ fn demo_and_all_instruments() {
                     "p" => {
                         stage.spiral(&el,0,0,18,20,0,30,ink);
                         y=stage.read(el,0,0,20,100,ink);
+                    }
+                    "input" if el.attr("placeholder")=="Pisz" => {
+                        let height=stage.measure(&el,18,200);
+                        stage.handle(&el,300,40,50+el.pull_x()+el.glide("at"),height*el.rise(1));
+                        if !el.held() {stage.write(el,200,200,18,200,ink);}
                     }
                     _ => {stage.place(el,0,y+60*i,18,ink);}
                 }
@@ -168,7 +201,7 @@ fn demo_and_all_instruments() {
         assert!(controls.draw(&root, &mut scene).unwrap().is_empty());
         scene.finish();
         assert!(scene.lens.is_some());
-        for u in [4, 6, 8, 9, 10, 11, 12, 13, 14, 15] {
+        for u in [4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16] {
             let h = scene.hits.iter().find(|h| h.node == u).unwrap();
             let p = h.frame.point(h.rect.center().to_vec2());
             assert!(h.contains(p));

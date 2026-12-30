@@ -25,6 +25,9 @@ module Scripts
   end
 
   def run
+    # discover i podobne API wołają skrypt z wnętrza już działającego run.
+    # TracePoint z target_thread nie da się włączyć drugi raz; limit czasu zostaje ten zewnętrzny.
+    return yield if @guard.enabled?
     Timeout.timeout(0.15) { @guard.enable(target_thread: Thread.current) { yield } }
   rescue Timeout::Error
     error('Przekroczono limit czasu skryptu')
@@ -59,18 +62,25 @@ module Scripts
 end
 
 class Subscriber
-  def initialize(stream) = @stream = stream
+  attr_reader :device,:name
+  def initialize(stream,device,name) = (@stream,@device,@name = stream,device,name)
   def send_data(value) = @stream.write(:down,{'message'=>value})
   def append(node,to: nil) = @stream.write(:down,{'append'=>node,'to'=>to})
   def error(text) = @stream.write(:down,{'error'=>text})
 end
 
+Performance = Data.define(:clock,:origin) do
+  def now = clock.now-origin
+end
+
 class ServerScript
   include Scripts
-  attr_reader :storage
+  API = %i[storage on_open on_close broadcast broadcast_append performance].freeze
+  attr_reader :storage,:performance
   def initialize(clock,storage)
     @clock,@storage,@clients,@timers = clock,storage,[],{}
-    context(%i[storage on_open on_close broadcast broadcast_append])
+    @performance = Performance.new(clock,clock.now)
+    context(API)
   end
   def on_open(&block) = @opened = block
   def on_close(&block) = @closed = block
@@ -79,7 +89,7 @@ class ServerScript
       @clients.each { |c| run { @closed&.call(c) } }
       close
       @closed = @opened = @receiver = nil
-      context(%i[storage on_open on_close broadcast broadcast_append])
+      context(API)
     end
     @clients << client
     if @code != code
@@ -123,25 +133,29 @@ class History
   def state = @tab.history_state
 end
 
+class Webring
+  def initialize(tab) = @tab = tab
+  def next = @tab.ride(1)
+  def previous = @tab.ride(-1)
+  def random = @tab.ride(:random)
+end
+
 class Window
   include Scripts
   attr_reader :programs
-  Navigator = Data.define(:device)
-  Performance = Data.define(:clock,:origin) do
-    def now = clock.now-origin
-  end
+  Navigator = Data.define(:device,:name,:network)
   attr_reader :document,:location,:history,:local_storage,:observers,:events,:navigator,:performance
   def initialize(tab,clock,storage)
     @tab,@clock,@local_storage = tab,clock,storage
     @uid,@timers,@observers,@records = 0,{},{},{}
     @document = Node.new(self,'document')
     @events = Node.new(self,'window')
-    @navigator = Navigator.new(tab.state[:device])
+    @navigator = Navigator.new(tab.state[:device],*tab.names)
     @performance = Performance.new(clock,clock.now)
     @location,@history = Location.new(tab),History.new(tab)
     context(%i[window document location location= history local_storage console stream
                send_data fetch scroll_to audio_stop add_event_listener remove_event_listener
-               alert confirm prompt navigator performance open log info warn error on_click on_click= dispatch_event])
+               alert confirm prompt navigator performance open log info warn error on_click on_click= dispatch_event discover webring])
     @programs = Programs.new(self)
     window.class.const_set(:Exe,@programs)
   end
@@ -153,6 +167,9 @@ class Window
   def title=(text)
     @tab.title = text
   end
+  def hidden? = @tab.hidden?
+  def discover(&block) = @tab.discover { |places| run { block.call(places) } }
+  def webring = Webring.new(@tab)
   def console = self
   def stream = self
   def emit(t,**fields) = @tab.emit(t,**fields)
