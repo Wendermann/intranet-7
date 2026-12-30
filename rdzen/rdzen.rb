@@ -2,7 +2,7 @@ require_relative 'karta'
 
 class Core
   attr_reader :net,:catalog,:clock,:clients,:store,:servers,:file
-  def initialize(dir = 'dane')
+  def initialize(dir = ENV.fetch('INTRANET_DANE','dane'))
     @store = Store.new(dir)
     @clients,@counter = [],0
     @servers = {}
@@ -42,6 +42,7 @@ class Core
   end
   def report(type,event)
     if type == :changed
+      clients.each(&:refresh_search)
       @changed = true
       return
     end
@@ -85,6 +86,7 @@ class Core
   def decision(d,n,value)
     raise 'Niepoprawna decyzja' unless %w[pending accepted rejected].include?(value)
     net.choose(d,n,value)
+    clients.each(&:refresh_search)
     @changed = true
   end
   def topologies
@@ -241,6 +243,7 @@ class Client
     end
   end
   def flush(now) = @tabs.each_value { |t| t.flush(now) }
+  def refresh_search = @tabs.each_value(&:publish_search)
   def dirty? = @tabs.values.any?(&:dirty?)
   def time
     emit('clock',now: clock.now,mode: clock.mode,playing: clock.playing,speed: clock.speed)
@@ -263,7 +266,10 @@ class Client
       emit('files',topologies: core.topologies,sites: core.catalog.dirs)
       detail
     elsif @app == 'browser'
-      emit('devices',devices: core.devices)
+      current = core.devices
+      emit('devices',devices: current) unless current == @devices
+      @devices = current
+      refresh_search
     end
   end
   def hello_again
@@ -300,6 +306,8 @@ class Client
     when 'activate' then @active = id if @tabs[id]; tabs
     when 'answer' then @answers.delete(m[:id])&.call(m[:value])
     when 'favorite'
+      tab = @tabs[id]
+      m[:url] = tab.absolute(m[:url]) if tab
       data['favorites'].delete_if { |f| f['url'] == m[:url] }
       data['favorites'] << m.slice(:title,:url).transform_keys(&:to_s) if m[:on]
       library

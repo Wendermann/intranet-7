@@ -106,8 +106,8 @@ class History
   def forward = go(1)
   def go(delta) = @tab.go(delta)
   def length = @tab.urls.size
-  def push_state(data,title,url) = @tab.remember(url,:push,data)
-  def replace_state(data,title,url) = @tab.remember(url,:replace,data)
+  def push_state(data,title,url) = @tab.remember(@tab.absolute(url),:push,data)
+  def replace_state(data,title,url) = @tab.remember(@tab.absolute(url),:replace,data)
   def state = @tab.history_state
 end
 
@@ -133,6 +133,7 @@ class Window
   def next_id = @uid += 1
   def window = @scope.receiver
   def open(url) = @tab.open(url)
+  def absolute(url) = @tab.absolute(url)
   def title = @tab.state[:title]
   def title=(text)
     @tab.title = text

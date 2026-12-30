@@ -174,6 +174,9 @@ impl Page {
         }
         let enabled = !blocked && response.hovered();
         if enabled || response.dragged() {
+            if ui.input(|i| i.smooth_scroll_delta != Vec2::ZERO) {
+                ui.ctx().request_repaint();
+            }
             ui.input(|i| {
                 v.mouse = i.pointer.interact_pos().unwrap_or(area.center());
                 let delta = i.smooth_scroll_delta;
@@ -243,6 +246,7 @@ impl Page {
                 event(hovered, "mouseenter", coords(hit.unwrap()))
             }
             v.hover = hovered;
+            ui.ctx().request_repaint();
         }
         if let Some(h) = hit {
             let node = find(&self.root, hovered).unwrap();

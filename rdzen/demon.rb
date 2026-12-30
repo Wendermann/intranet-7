@@ -3,7 +3,7 @@ require_relative 'rdzen'
 class Daemon
   def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
   def initialize
-    @path = ENV.fetch('INTRANET_SOCK','dane/rdzen.sock')
+    @path = ENV.fetch('INTRANET_SOCK',File.join(ENV.fetch('INTRANET_DANE','dane'),'rdzen.sock'))
     @lock = File.open(@path+'.lock','a')
     exit unless @lock.flock(File::LOCK_EX | File::LOCK_NB)
     @core = Core.new

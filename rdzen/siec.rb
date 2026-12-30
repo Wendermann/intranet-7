@@ -133,7 +133,6 @@ class Network
       d[:names].each { |n| decide(d,n) if n[:state] == 'pending' }
       d[:pending] = d[:names].count { |n| n[:state] == 'pending' }
     end
-    advertise
   end
 
   def usable?(l) = l[:up] && !l[:blocked]
@@ -179,16 +178,29 @@ class Network
     d[:pending] = d[:names].count { |e| e[:state] == 'pending' }
   end
 
+  def services(id)
+    nodes[id][:sites].flat_map { |site| site[:pages] || [] }.filter_map do |page|
+      page.slice(:word,:title,:description) if page[:address]
+    end
+  end
+
   def advertise
     nodes.each do |id,d|
       visible(id).each do |v|
         src = nodes[v]
-        send_packet(v,id,'NAZWA',src[:name]) do
+        payload = JSON.generate(word: src[:name],address: src[:address],services: services(v))
+        send_packet(v,id,'NAZWA',payload) do |raw|
           next unless visible(id).include?(v)
-          next if d[:names].any? { |n| n[:from] == v }
-          n = {word: src[:name], address: src[:address], from: v}
-          d[:names] << n
-          decide(d,n)
+          offer = JSON.parse(raw,symbolize_names: true)
+          n = d[:names].find { |item| item[:from] == v }
+          if n
+            next if n[:services] == offer[:services]
+            n[:services] = offer[:services]
+          else
+            n = offer.merge(from: v)
+            d[:names] << n
+            decide(d,n)
+          end
           @report.call(:changed, id)
         end
       end

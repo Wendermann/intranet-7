@@ -9,12 +9,7 @@ pub struct Script {
 impl Script {
     pub fn parse() -> Self {
         let mut args = std::env::args().skip(1);
-        let mut script = Self {
-            start: Instant::now(),
-            after: 2.,
-            path: None,
-            actions: Default::default(),
-        };
+        let mut script = Self { start: Instant::now(), after: 2., path: None, actions: Default::default() };
         while let Some(arg) = args.next() {
             let v = args.next().expect("brak argumentu");
             match arg.as_str() {
@@ -35,18 +30,11 @@ impl Script {
                 _ => panic!("nieznana opcja {arg}"),
             }
         }
-        script
-            .actions
-            .make_contiguous()
-            .sort_by(|a, b| a.0.total_cmp(&b.0));
+        script.actions.make_contiguous().sort_by(|a, b| a.0.total_cmp(&b.0));
         script
     }
     pub fn input(&mut self, input: &mut RawInput) {
-        if self
-            .actions
-            .front()
-            .is_some_and(|a| a.0 <= self.start.elapsed().as_secs_f32())
-        {
+        if self.actions.front().is_some_and(|a| a.0 <= self.start.elapsed().as_secs_f32()) {
             let (_, pos, button) = self.actions.pop_front().unwrap();
             input.events.push(Event::PointerMoved(pos));
             if let Some(pressed) = button {
@@ -60,6 +48,13 @@ impl Script {
         }
     }
     pub fn shot(&mut self, ctx: &Context) {
+        let elapsed = self.start.elapsed().as_secs_f32();
+        if let Some((time, _, _)) = self.actions.front() {
+            ctx.request_repaint_after(Duration::from_secs_f32((time - elapsed).max(0.)));
+        }
+        if self.path.is_some() && elapsed < self.after {
+            ctx.request_repaint_after(Duration::from_secs_f32(self.after - elapsed));
+        }
         if self.start.elapsed().as_secs_f32() >= self.after
             && let Some(path) = self.path.take()
         {
@@ -74,11 +69,7 @@ impl Script {
                     img.height() as u32,
                 );
                 encoder.set_color(png::ColorType::Rgba);
-                encoder
-                    .write_header()
-                    .unwrap()
-                    .write_image_data(img.as_raw())
-                    .unwrap();
+                encoder.write_header().unwrap().write_image_data(img.as_raw()).unwrap();
                 done.send_viewport_cmd(ViewportCommand::Close);
             });
         }

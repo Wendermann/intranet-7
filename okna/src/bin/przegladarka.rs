@@ -12,6 +12,8 @@ use std::{
 mod chrome;
 #[path = "browser/inspector.rs"]
 mod inspector;
+#[path = "browser/search.rs"]
+mod search;
 #[path = "browser/start.rs"]
 mod start;
 use Color32 as C;
@@ -29,19 +31,18 @@ struct Options {
     clicks: VecDeque<(f32, Pos2)>,
     release: Option<Pos2>,
     inspector: bool,
+    typing: Option<String>,
 }
 impl Options {
     fn parse() -> Self {
-        let mut o = Self {
-            after: 2.,
-            ..Default::default()
-        };
+        let mut o = Self { after: 2., ..Default::default() };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             let mut next = || args.next().expect("brak argumentu");
             match arg.as_str() {
                 "--device" => o.device = Some(next()),
                 "--url" => o.url = Some(next()),
+                "--type" => o.typing = Some(next()),
                 "--shot" => o.shot = Some(next()),
                 "--after" => o.after = next().parse().expect("oczekiwano sekund"),
                 "--inspector" => o.inspector = true,
@@ -49,8 +50,7 @@ impl Options {
                     let arg = next();
                     let (xy, t) = arg.split_once('@').expect("X,Y@SEKUNDY");
                     let (x, y) = xy.split_once(',').expect("X,Y");
-                    o.clicks
-                        .push_back((t.parse().unwrap(), pos2(x.parse().unwrap(), y.parse().unwrap())));
+                    o.clicks.push_back((t.parse().unwrap(), pos2(x.parse().unwrap(), y.parse().unwrap())));
                 }
                 _ => {
                     eprintln!(
@@ -66,6 +66,7 @@ impl Options {
 }
 #[derive(Default)]
 struct Tab {
+    results: Value,
     page: Page,
     tools: Inspector,
     muted: bool,
@@ -85,6 +86,7 @@ struct App {
     sidebar: bool,
     focus: bool,
     address: Address,
+    suggestions: search::Suggestions,
     raw: String,
     disconnected: bool,
     playing: bool,
@@ -92,7 +94,7 @@ struct App {
 impl App {
     fn new(ctx: &Context, mut opts: Options) -> Self {
         okna::theme(ctx);
-        let client = Client::connect("browser", opts.device.take());
+        let client = Client::connect(ctx, "browser", opts.device.take());
         Self {
             client,
             audio: okna::audio::Audio::new(),
@@ -106,23 +108,20 @@ impl App {
             sidebar: false,
             focus: false,
             address: Address::default(),
+            suggestions: Default::default(),
             raw: String::new(),
             disconnected: false,
             playing: true,
         }
     }
     fn current(&self) -> &Value {
-        list(&self.states)
-            .iter()
-            .find(|x| id(&x["id"]) == self.active)
-            .unwrap_or(&Value::Null)
+        list(&self.states).iter().find(|x| id(&x["id"]) == self.active).unwrap_or(&Value::Null)
     }
     fn command(&self, t: &str) {
         self.client.send(json!({"t":t,"tab":self.active}))
     }
     fn navigate(&self, url: &str) {
-        self.client
-            .send(json!({"t":"navigate","tab":self.active,"url":url}))
+        self.client.send(json!({"t":"navigate","tab":self.active,"url":url}))
     }
     fn receive(&mut self, ctx: &Context, msg: Value) {
         let key = id(&msg["tab"]);
@@ -134,13 +133,31 @@ impl App {
                 self.audio.send(msg);
             }
             "notes" | "audio_stop" => self.audio.send(msg),
-            "disconnected" => self.disconnected = true,
+            "disconnected" => {
+                if !self.disconnected {
+                    let url = s(&self.current()["url"]).to_owned();
+                    self.opts.device = self.current()["device"].as_str().map(str::to_owned);
+                    if !url.is_empty() {
+                        self.opts.url = Some(url);
+                    }
+                    for tab in self.tabs.keys() {
+                        self.audio.send(json!({"t":"audio_stop","tab":tab}));
+                    }
+                    self.tabs.clear();
+                    self.states = Value::Null;
+                    self.active = 0;
+                    self.disconnected = true;
+                }
+            }
+            "suggestions" if key == self.active && msg["query"] == self.address.original => {
+                self.suggestions.items = msg["results"].clone();
+            }
             "tabs" => {
+                self.disconnected = false;
                 let prev = self.active;
                 self.active = id(&msg["active"]);
                 let previous = std::mem::replace(&mut self.states, msg["tabs"].clone());
-                self.tabs
-                    .retain(|k, _| list(&self.states).iter().any(|x| id(&x["id"]) == *k));
+                self.tabs.retain(|k, _| list(&self.states).iter().any(|x| id(&x["id"]) == *k));
                 for x in list(&self.states) {
                     let tab = self.tabs.entry(id(&x["id"])).or_default();
                     let old = list(&previous).iter().find(|p| p["id"] == x["id"]);
@@ -154,10 +171,22 @@ impl App {
                         tab.tools.reset();
                     }
                 }
-                let url = s(&self.current()["url"]).to_owned();
+                let url = self.current()["display"]
+                    .as_str()
+                    .unwrap_or_else(|| s(&self.current()["url"]))
+                    .to_owned();
                 if prev != self.active || self.raw != url {
                     self.raw = url;
                     self.address.set(&self.raw);
+                    self.suggestions = Default::default();
+                }
+                if self.opts.typing.is_some() {
+                    self.focus = true;
+                }
+                if let Some(device) = self.opts.device.take()
+                    && self.current()["device"] != device
+                {
+                    self.client.send(json!({"t":"set_device","tab":self.active,"device":device}));
                 }
                 if let Some(url) = self.opts.url.take() {
                     self.navigate(&url)
@@ -168,6 +197,7 @@ impl App {
                     return;
                 };
                 match s(&msg["t"]) {
+                    "search" => tab.results = msg,
                     "ask" => tab.questions.push_back(msg),
                     "console" | "doc" | "sources" => tab.tools.receive(msg),
                     _ => tab.page.receive(ctx, &self.client, &msg),
@@ -200,14 +230,15 @@ impl App {
         let tab = self.tabs.get_mut(&self.active).unwrap();
         match s(&state["state"]) {
             "start" => self.home(ui),
+            "search" => {
+                if let Some(url) = search::results(ui, &tab.results) {
+                    self.navigate(&url);
+                }
+            }
             "streaming" | "dried" if !tab.page.root.is_null() => {
-                tab.page.view.selected = if self.opts.inspector && tab.tools.section == 0 {
-                    tab.tools.selected
-                } else {
-                    0
-                };
-                tab.page
-                    .show(ui, &self.client, self.active, !tab.questions.is_empty());
+                tab.page.view.selected =
+                    if self.opts.inspector && tab.tools.section == 0 { tab.tools.selected } else { 0 };
+                tab.page.show(ui, &self.client, self.active, !tab.questions.is_empty());
             }
             other => {
                 ui.add_space(ui.available_height() * 0.33);
@@ -237,8 +268,14 @@ impl App {
     }
 }
 impl eframe::App for App {
-    fn raw_input_hook(&mut self, _: &Context, input: &mut RawInput) {
+    fn raw_input_hook(&mut self, ctx: &Context, input: &mut RawInput) {
         let elapsed = self.start.elapsed().as_secs_f32();
+        if elapsed > 0.4
+            && ctx.memory(|m| m.has_focus(Id::unique("url")))
+            && let Some(text) = self.opts.typing.take()
+        {
+            input.events.push(Event::Text(text));
+        }
         let (pos, pressed) = if let Some(p) = self.opts.release.take() {
             (p, false)
         } else if self.opts.clicks.front().is_some_and(|x| elapsed >= x.0) {
@@ -258,14 +295,13 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        ctx.request_repaint_after(Duration::from_millis(16));
-        if self.playing {
-            let dt = ctx.input(|i| i.stable_dt);
-            for tab in self.tabs.values_mut() {
-                tab.page.view.time += dt;
-            }
+        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+            return;
         }
-        for _ in 0..512 {
+        for i in 0..512 {
+            if i == 511 {
+                ctx.request_repaint();
+            }
             match self.client.rx.try_recv() {
                 Ok(msg) => self.receive(&ctx, msg),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -276,6 +312,11 @@ impl eframe::App for App {
             }
         }
         if self.tabs.contains_key(&self.active) {
+            let view = &mut self.tabs.get_mut(&self.active).unwrap().page.view;
+            view.animated.set(false);
+            if self.playing {
+                view.time += ctx.input(|i| i.stable_dt);
+            }
             if self.tabs[&self.active].questions.is_empty() {
                 self.shortcuts(&ctx)
             }
@@ -289,12 +330,12 @@ impl eframe::App for App {
             }
             if self.opts.inspector {
                 let tab = self.tabs.get_mut(&self.active).unwrap();
-                tab.tools
-                    .show(ui, &self.client, &state, &tab.page, &mut self.opts.inspector);
+                tab.tools.show(ui, &self.client, &state, &tab.page, &mut self.opts.inspector);
             }
-            CentralPanel::default()
-                .frame(Frame::NONE.fill(C::WHITE))
-                .show(ui, |ui| self.content(ui, &state));
+            CentralPanel::default().frame(Frame::NONE.fill(C::WHITE)).show(ui, |ui| self.content(ui, &state));
+            if self.playing && self.tabs[&self.active].page.view.animated.get() {
+                ctx.request_repaint_after(Duration::from_millis(16));
+            }
             self.dialog(&ctx);
         } else {
             CentralPanel::default().show(ui, |ui| {
@@ -307,13 +348,24 @@ impl eframe::App for App {
         }
         if self.disconnected {
             Modal::new(Id::unique("offline")).show(&ctx, |ui| {
-                ui.heading("Brak połączenia z rdzeniem");
+                ui.heading("Utracono połączenie z rdzeniem");
+                ui.label("Ponawiam połączenie…");
                 if ui.button("Zamknij").clicked() {
                     ctx.send_viewport_cmd(ViewportCommand::Close)
                 }
             });
         }
-        if self.start.elapsed().as_secs_f32() >= self.opts.after
+        let elapsed = self.start.elapsed().as_secs_f32();
+        if self.opts.release.is_some() || self.opts.typing.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(30));
+        }
+        if let Some((t, _)) = self.opts.clicks.front() {
+            ctx.request_repaint_after(Duration::from_secs_f32((t - elapsed).max(0.)));
+        }
+        if self.opts.shot.is_some() && elapsed < self.opts.after {
+            ctx.request_repaint_after(Duration::from_secs_f32(self.opts.after - elapsed));
+        }
+        if elapsed >= self.opts.after
             && let Some(path) = self.opts.shot.take()
         {
             let done = ctx.clone();
@@ -324,11 +376,7 @@ impl eframe::App for App {
                 let file = std::fs::File::create(path).expect("nie można zapisać zrzutu");
                 let mut encoder = png::Encoder::new(file, img.width() as u32, img.height() as u32);
                 encoder.set_color(png::ColorType::Rgba);
-                encoder
-                    .write_header()
-                    .unwrap()
-                    .write_image_data(img.as_raw())
-                    .unwrap();
+                encoder.write_header().unwrap().write_image_data(img.as_raw()).unwrap();
                 done.send_viewport_cmd(ViewportCommand::Close);
             });
         }
@@ -354,10 +402,7 @@ fn main() -> eframe::Result {
         .with_decorations(false);
     eframe::run_native(
         "Intranet 7",
-        eframe::NativeOptions {
-            viewport,
-            ..Default::default()
-        },
+        eframe::NativeOptions { viewport, ..Default::default() },
         Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, opts)))),
     )
 }

@@ -22,23 +22,25 @@ class Catalog
         spec.fetch('pages').each_with_index do |item,i|
           word = item.fetch('word')
           title = item.fetch('title',word)
+          description = item.fetch('description',spec.fetch('description',''))
           suffix = Address.page(site[:grant],i)
           address = "#{d[:address]}:#{suffix}" if suffix && d[:address]
           status = address ? 'działa' : 'brak przydziału'
-          site[:pages] << {word:,title:,address:,status:}
+          site[:pages] << {word:,title:,description:,address:,status:}
           next unless address
           sources = {yaml: read.call(item.fetch('file'))}
           scripts = Array(item['scripts']).map { |name| read.call(name) }
           sources[:ruby] = scripts.join("\n")
           sources[:rust] = Array(item['styles']).map { |name| read.call(name) }.join("\n")
           server = File.file?(base+'/server.rb') ? read.call('server.rb') : ''
-          pages << {word:,title:,address:,sources:,server:,device: d[:id],origin: "#{d[:id]}/#{site[:dir]}",
-                    scripts:,search: spec['search'] == true && i.zero?,bad: spec['bad_signature'] == true}
+          pages << {word:,title:,description:,address:,sources:,server:,device: d[:id],origin: "#{d[:id]}/#{site[:dir]}",
+                    scripts:,bad: spec['bad_signature'] == true}
         end
       rescue StandardError => e
         site[:status] = "Błąd usługi: #{e.class}"
       end
     end
+    net.advertise
   end
 end
 

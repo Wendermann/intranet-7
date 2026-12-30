@@ -47,6 +47,7 @@ impl Hit {
 }
 #[derive(Default)]
 pub struct View {
+    pub animated: std::cell::Cell<bool>,
     pub time: f32,
     pub wheel: f32,
     pub pan: Vec2,
@@ -193,6 +194,7 @@ impl<'a> Scene<'a> {
 }
 impl Stage for Scene<'_> {
     fn age(&self, node: u64) -> f32 {
+        self.v.animated.set(true);
         self.v.time - self.v.born.get(&node).copied().unwrap_or(self.v.time)
     }
     fn touched(&self, node: u64) -> bool {
@@ -208,7 +210,10 @@ impl Stage for Scene<'_> {
         match name {
             "w" => return self.area.width(),
             "h" => return self.area.height(),
-            "time" => return self.v.time,
+            "time" => {
+                self.v.animated.set(true);
+                return self.v.time;
+            }
             "wheel" => return self.v.wheel,
             "mouse_x" => return f.inverse(self.v.mouse).x,
             "mouse_y" => return f.inverse(self.v.mouse).y,
@@ -284,4 +289,17 @@ impl Stage for Scene<'_> {
         }
         0.
     }
+}
+
+#[test]
+fn animation_only_when_clock_is_read() {
+    let ctx = Context::default();
+    let view = View::default();
+    let mut scene = Scene::new(ctx.debug_painter(), Rect::EVERYTHING, &view, None);
+    scene.call("wheel", &[]);
+    assert!(!view.animated.get());
+    scene.call("time", &[]);
+    assert!(view.animated.replace(false));
+    scene.age(2);
+    assert!(view.animated.get());
 }

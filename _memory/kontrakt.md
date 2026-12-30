@@ -4,15 +4,21 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
 
 ## Transport
 - Gniazdo uniksowe `dane/rdzen.sock` (nadpisywane przez `INTRANET_SOCK`), w katalogu projektu.
+- `INTRANET_DANE` zastępuje `dane/` dla stanu, map, logu i domyślnego gniazda w obu
+  oknach i skryptach. W bwrap ten katalog jest montowany jako `/projekt/dane`.
+  Przy własnym `INTRANET_SOCK` umieść gniazdo w tym samym katalogu danych.
 - Strumień dokumentów YAML, jeden dokument w linii: `--- {json}\n`, w obie strony. Pole `t` = typ.
 - Aplikacja próbuje się połączyć, a gdy nie ma rdzenia, uruchamia `bin/rdzen` (odłączony proces, wyjście do
   `dane/rdzen.log`) i ponawia próby do 10 s. Rdzeń kończy się sam 3 s po odejściu ostatniego klienta.
 - Pierwsza wiadomość klienta: `{"t":"hello","app":"browser"|"tracer","device":"pc1"|null}`.
+- Po EOF lub błędzie okna pokazują utratę połączenia, ponawiają połączenie i `hello`.
+  Przeglądarka wznawia adres aktywnej karty na ostatnio wybranym urządzeniu.
 
 ## Rdzeń → przeglądarka
 - `devices` `{devices:[{id,name,address,kind,on}]}` – urządzenia końcowe do wyboru (po hello i przy zmianach)
-- `tabs` `{tabs:[TAB],active:id}` – pełny stan kart; TAB = `{id,title,url,device,state,status,secure,cert,back,forward,bytes,docs}`
-  - `state`: `start` (strona startowa rysowana przez Rust) | `resolving` | `connecting` | `streaming` | `dried` | `error`
+- `tabs` `{tabs:[TAB],active:id}` – pełny stan kart; TAB = `{id,title,url,display?,device,state,status,secure,cert,back,forward,bytes,docs}`
+  - `url`: pełny adres po rozpoznaniu lub zapytanie, `display`: tekst do paska (domyślnie `url`).
+  - `state`: `start` | `search` (oba rysowane przez Rust) | `resolving` | `connecting` | `streaming` | `dried` | `error`
   - `status`: tekst po polsku; `secure`: `none|ok|bad`; `cert`: `{subject,issuer,n,e,sha,signature,valid,note}` lub null
 - `dom` `{tab,rev,root:NODE}` – całe drzewo, najwyżej 15/s
 - `style` `{tab,source}` – źródło mini-Rusta (pusty tekst = brak stylu)
@@ -25,12 +31,18 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
   `current` = dotychczas zaakceptowany adres dla słowa lub null),
   `kind:"alert|confirm|prompt"` `{message,default}`
 - `library` `{favorites:[{title,url}],history:[{title,url,time}]}`
+- `search` `{tab,query,results:[{title,url,description,source,local?}],pending:[nazwa sieci]}` –
+  pełna aktualizacja po każdej odpowiedzi, `source` = „Twoja podsieć” lub nazwa sieci.
+- `suggestions` `{tab,query,results:[{title,url,source}]}` – do sześciu pozycji z ogłoszeń,
+  zakładek i historii. Okno ignoruje odpowiedzi dla innej karty lub innego tekstu.
 - `sources` `{tab,yaml,ruby,rust}`; `doc` `{tab,n,time,bytes,head}` – kolejny dokument strumienia (dla inspektora)
 - `scroll` `{tab,x,y}`, `focus` `{tab,node}`
 
 ## Przeglądarka → rdzeń
 - `new_tab{device?,url?}` `close_tab{tab}` `activate{tab}` `navigate{tab,url}` `back{tab}` `forward{tab}` `reload{tab}` `stop{tab}`
 - `set_device{tab,device}` – przełącza kartę na inne urządzenie
+- `suggest{tab,query}` – podpowiedzi bez wysyłania pakietów; strzałki zaznaczają pozycję,
+  Enter otwiera ją albo wysyła wpisany tekst przez `navigate`.
 - `event{tab,node,type,detail}` – `click{x,y}` `input{value}` `change{value}` `submit` `keydown{key}` `keyup{key}`
   `mouseenter` `mouseleave` `mousemove{x,y}` (x,y w pikselach canvasa) `resize{w,h}` (node null = document)
   - `mouseenter/mouseleave/mousemove` tylko gdy węzeł ma to zdarzenie w `on`
@@ -208,9 +220,17 @@ puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/prob
   id urządzenia. Ostatnie słowo URL może wskazać również widoczny zagnieżdżony router.
   Po `> ` tylko U+0020 rozdziela słowa, także puste. Niedozwolone: niepoprawny UTF-8,
   LF, CR, VT, FF, U+0085, U+2028 i U+2029.
-- Tekst bez `> ` otwiera pierwszą stronę usługi z `search: true` w głównej mapie
-  `site.yaml`. `location.search` zawiera dokładny tekst, bez prefiksu, dekodowania
-  ani interpretacji. Bez takiej usługi pozostaje lokalna lista wyników.
+- `> proba` to własna strona `pc6` (bez zgody i kabla), `> proba me` z `pc10`
+  wybiera urządzenie w podsieci karty według lokalnych decyzji. `> proba me izbi`
+  działa także poza izbi. Liczbowy adres zawsze oznacza adres. Po rozpoznaniu
+  historia, zakładki, `location.href` i linki używają pełnej postaci. Pasek pokazuje
+  najkrótszą postać względem bieżącego urządzenia; zmiana urządzenia ponawia pełny URL.
+- `NAZWA` niesie `{word,address,services:[{word,title,description}]}`. Tekst bez `> `
+  uruchamia wbudowane wyszukiwanie. Najpierw widać informacje z własnego urządzenia
+  i ogłoszeń, potem odpowiedzi innych routerów. `PYTANIE` niesie `{query}` w jedną
+  stronę i `{results}` w drugą. Router odpowiada na podstawie własnej podsieci.
+  Po 10 s symulacji kończy się oczekiwanie. Wyniki pomijają odrzucone nazwy.
+  Dopasowanie nie rozróżnia wielkości liter ani polskich znaków diakrytycznych.
 - Wewnątrz symulacji płyną dokumenty YAML od `---` do `...`. `doc` odpowiada jednemu
   dokumentowi, `head` zawiera jego początek, `bytes` liczy bajty przed szyfrowaniem.
   Kolejność: `meta` (tytuł), `style` (tekst), kolejne `node` (mapa węzła bez dzieci,
@@ -232,12 +252,14 @@ name: Pracownia
 pages:
   - word: '⑦'
     title: Próba głosu
+    description: Stuknij i posłuchaj odpowiedzi.
     file: proba.yaml
     scripts: [proba.rb]
     styles: [proba.rs]
 ```
 `word` i `file` są obowiązkowe. Słowo to napis UTF-8, nie ścieżka; liczby i wyrazy
-specjalne YAML ujmuj w cudzysłowy. `title` domyślnie równa się `word`. Listy skryptów
+specjalne YAML ujmuj w cudzysłowy. `title` domyślnie równa się `word`. Opcjonalne
+`description` strony zastępuje domyślny opis podany na poziomie usługi. Listy skryptów
 i stylów są opcjonalne. Style są łączone, każdy skrypt dociera osobno po statycznej
 treści w kolejności z manifestu. Pliki wczytywane względem katalogu
 usługi z manifestu przed nawigacją. `bad_signature: true` na poziomie manifestu

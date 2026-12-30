@@ -65,6 +65,7 @@ class Node
   alias parent_node parent
   def initialize(view,tag,attrs = {},text = '')
     @view,@tag,@attributes,@text = view,tag,attrs.dup,text
+    @attributes['href'] = view.absolute(@attributes['href']) if @attributes.key?('href')
     @uid,@children,@vr = view.next_id,[],0
     @listeners,@class_list = {},ClassList.new(self)
   end
@@ -85,6 +86,7 @@ class Node
   def [](key) = attributes[key.to_s]
   def []=(key,val)
     @vr += 1 if key.to_s == 'value'
+    val = view.absolute(val) if key.to_s == 'href'
     attributes[key.to_s] = val
     changed(:attributes,key)
   end

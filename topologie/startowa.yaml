@@ -10,6 +10,7 @@ devices:
   - {id: r5, name: lab, kind: router, x: 660, y: 430}
   - {id: pc5, name: stacja, kind: pc, x: 760, y: 520}
   - {id: pc6, name: me, kind: server, sites: [{dir: proba, grant: '3:0'}], x: 490, y: 570}
+  - {id: pc10, name: echo, kind: pc, x: 640, y: 580}
   - {id: r4, name: wp, kind: router, root: true, address: 4.0.0.0.1, x: 240, y: 430}
   - {id: pc7, name: poczta, kind: server, x: 80, y: 430}
   - {id: pc8, name: list, kind: pc, x: 210, y: 570}
@@ -28,3 +29,4 @@ links:
   - [r3, pc6]
   - [r4, pc7]
   - [r4, pc8]
+  - [r3, pc10]

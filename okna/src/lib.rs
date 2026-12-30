@@ -4,7 +4,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     os::unix::{net::UnixStream, process::CommandExt},
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{Arc, Mutex, mpsc},
     thread,
     time::Duration,
 };
@@ -44,58 +44,152 @@ impl Client {
     pub fn send(&self, msg: Value) {
         let _ = self.tx.send(msg);
     }
-    pub fn connect(app: &str, device: Option<String>) -> Self {
+    pub fn connect(ctx: &Context, app: &str, device: Option<String>) -> Self {
+        Self::with_connector(ctx, json!({"t":"hello","app":app,"device":device}), open_socket)
+    }
+    fn with_connector(
+        ctx: &Context,
+        hello: Value,
+        connect: impl Fn() -> std::io::Result<UnixStream> + Send + 'static,
+    ) -> Self {
         let (tx, out) = mpsc::channel::<Value>();
         let (incoming, rx) = mpsc::channel();
-        let client = Self { tx, rx };
-        client.send(json!({"t":"hello","app":app,"device":device}));
+        let ctx = ctx.clone();
+        let socket = Arc::new(Mutex::new(None::<UnixStream>));
+        let writer = socket.clone();
         thread::spawn(move || {
-            let run = || -> std::io::Result<()> {
-                let path = std::env::var("INTRANET_SOCK").unwrap_or_else(|_| "dane/rdzen.sock".into());
-                let mut sock = UnixStream::connect(&path);
-                if sock.is_err() {
-                    std::fs::create_dir_all("dane")?;
-                    let log = std::fs::OpenOptions::new().append(true).create(true).open("dane/rdzen.log")?;
-                    let mut child = Command::new("bin/rdzen")
-                        .process_group(0)
-                        .stdin(Stdio::null())
-                        .stdout(log.try_clone()?)
-                        .stderr(log)
-                        .spawn()?;
-                    thread::spawn(move || child.wait());
-                    for _ in 0..100 {
-                        thread::sleep(Duration::from_millis(100));
-                        sock = UnixStream::connect(&path);
-                        if sock.is_ok() {
-                            break;
-                        }
-                    }
+            for msg in out {
+                if let Some(stream) = writer.lock().unwrap().as_mut()
+                    && writeln!(stream, "--- {msg}").is_err()
+                {
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
                 }
-                let reader = sock?;
-                let mut writer = reader.try_clone()?;
-                thread::spawn(move || {
-                    for msg in out {
-                        if writeln!(writer, "--- {msg}").is_err() {
-                            break;
-                        }
-                    }
-                });
+            }
+        });
+        thread::spawn(move || {
+            let notify = |msg: Value, wake: bool| -> std::io::Result<()> {
+                incoming.send(msg).map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+                if wake && !ctx.input(|i| i.viewport().minimized == Some(true)) {
+                    ctx.request_repaint();
+                }
+                Ok(())
+            };
+            let run = || -> std::io::Result<()> {
+                let mut reader = connect()?;
+                writeln!(reader, "--- {hello}")?;
+                *socket.lock().unwrap() = Some(reader.try_clone()?);
+                let mut active = 0;
+                let mut chrome = Value::Null;
+                let mut deferred = std::collections::BTreeMap::new();
+                let mut logs = std::collections::VecDeque::new();
                 for line in BufReader::new(reader).lines() {
                     let line = line?;
-                    if let Some(s) = line.strip_prefix("--- ")
-                        && incoming.send(serde_json::from_str(s)?).is_err()
-                    {
-                        break;
+                    let Some(raw) = line.strip_prefix("--- ") else { continue };
+                    let msg: Value = serde_json::from_str(raw)?;
+                    let tab = id(&msg["tab"]);
+                    if msg["t"] == "tabs" {
+                        active = id(&msg["active"]);
+                        deferred.retain(|&(k, _), _| list(&msg["tabs"]).iter().any(|t| id(&t["id"]) == k));
+                        let mut visible = msg.clone();
+                        for item in visible["tabs"].as_array_mut().into_iter().flatten() {
+                            if id(&item["id"]) != active
+                                && let Some(fields) = item.as_object_mut()
+                            {
+                                fields.remove("bytes");
+                                fields.remove("docs");
+                            }
+                        }
+                        if chrome != visible {
+                            chrome = visible;
+                            notify(msg, true)?;
+                        }
+                        for key in deferred.keys().copied().filter(|(k, _)| *k == active).collect::<Vec<_>>()
+                        {
+                            notify(deferred.remove(&key).unwrap(), true)?;
+                        }
+                        for _ in 0..logs.len() {
+                            let entry: Value = logs.pop_front().unwrap();
+                            let key = id(&entry["tab"]);
+                            if key == active {
+                                notify(entry, true)?;
+                            } else if list(&chrome["tabs"]).iter().any(|t| id(&t["id"]) == key) {
+                                logs.push_back(entry);
+                            }
+                        }
+                    } else if tab != active && matches!(s(&msg["t"]), "frame" | "dom") {
+                        // Ukryta karta potrzebuje tylko ostatniego drzewa i obrazu każdego płótna.
+                        deferred.insert((tab, id(&msg["node"])), msg);
+                    } else if tab != active && matches!(s(&msg["t"]), "doc" | "console") {
+                        if logs.len() >= 500 {
+                            logs.pop_front();
+                        }
+                        logs.push_back(msg);
+                    } else {
+                        let wake =
+                            tab == 0 || tab == active || matches!(s(&msg["t"]), "notes" | "audio_stop");
+                        notify(msg, wake)?;
                     }
                 }
                 Ok(())
             };
-            if run().is_err() {
-                let _ = incoming.send(json!({"t":"disconnected"}));
+            loop {
+                let _ = run();
+                *socket.lock().unwrap() = None;
+                if notify(json!({"t":"disconnected"}), true).is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
             }
         });
-        client
+        Self { tx, rx }
     }
+}
+
+#[test]
+fn reconnect_after_eof() {
+    let (tx, rx) = mpsc::channel();
+    let client =
+        Client::with_connector(&Context::default(), json!({"t":"hello","app":"browser"}), move || {
+            rx.recv().map_err(|_| std::io::ErrorKind::NotConnected.into())
+        });
+    for _ in 0..2 {
+        let (app, mut server) = UnixStream::pair().unwrap();
+        tx.send(app).unwrap();
+        server.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+        let mut line = String::new();
+        BufReader::new(&server).read_line(&mut line).unwrap();
+        assert!(line.contains("hello"));
+        writeln!(server, "--- {{\"t\":\"devices\"}}").unwrap();
+        assert_eq!(client.rx.recv_timeout(Duration::from_secs(2)).unwrap()["t"], "devices");
+        drop(server);
+        assert_eq!(client.rx.recv_timeout(Duration::from_secs(2)).unwrap()["t"], "disconnected");
+    }
+}
+
+fn open_socket() -> std::io::Result<UnixStream> {
+    let dir = std::path::PathBuf::from(std::env::var_os("INTRANET_DANE").unwrap_or_else(|| "dane".into()));
+    let path = std::env::var_os("INTRANET_SOCK")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| dir.join("rdzen.sock"));
+    if let Ok(stream) = UnixStream::connect(&path) {
+        return Ok(stream);
+    }
+    std::fs::create_dir_all(&dir)?;
+    let log = std::fs::OpenOptions::new().append(true).create(true).open(dir.join("rdzen.log"))?;
+    let mut child = Command::new("bin/rdzen")
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .spawn()?;
+    thread::spawn(move || child.wait());
+    for _ in 0..100 {
+        thread::sleep(Duration::from_millis(100));
+        if let Ok(stream) = UnixStream::connect(&path) {
+            return Ok(stream);
+        }
+    }
+    Err(std::io::ErrorKind::TimedOut.into())
 }
 
 pub fn s(v: &Value) -> &str {

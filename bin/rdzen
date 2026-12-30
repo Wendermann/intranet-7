@@ -1,15 +1,29 @@
 #!/usr/bin/env ruby
 Dir.chdir(File.expand_path('..',__dir__))
 File.umask(0o077)
-Dir.mkdir('dane') unless Dir.exist?('dane')
+require 'fileutils'
+dir = File.expand_path(ENV.fetch('INTRANET_DANE','dane'))
+FileUtils.mkdir_p(dir)
 unless ARGV == ['--wewnatrz'] && Dir.pwd == '/projekt'
   if system('bwrap','--unshare-all','--ro-bind','/','/','--','/usr/bin/true',err: File::NULL)
     args = %w[bwrap --die-with-parent --new-session --unshare-all --clearenv --setenv LANG C.UTF-8
               --setenv PATH /usr/bin --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64
-              --symlink usr/bin /bin --dev /dev --proc /proc --ro-bind . /projekt
-              --bind dane /projekt/dane --remount-ro / --chdir /projekt]
+              --symlink usr/bin /bin --dev /dev --proc /proc]
+    if ENV.key?('INTRANET_DANE')
+      %w[bin rdzen strony topologie dzwiek].each do |part|
+        args += ['--ro-bind',part,"/projekt/#{part}"] if Dir.exist?(part)
+      end
+    else
+      args += ['--ro-bind','.','/projekt']
+    end
+    args += ['--bind',dir,'/projekt/dane','--setenv','INTRANET_DANE','/projekt/dane',
+             '--remount-ro','/','--chdir','/projekt']
     sock = ENV['INTRANET_SOCK']
-    args += ['--setenv','INTRANET_SOCK',sock.delete_prefix(Dir.pwd+'/')] if sock
+    if sock
+      path = File.expand_path(sock)
+      path = '/projekt/dane/'+path.delete_prefix(dir+'/') if path.start_with?(dir+'/')
+      args += ['--setenv','INTRANET_SOCK',path]
+    end
     exec(*args,'--','/usr/bin/ruby','bin/rdzen','--wewnatrz')
   end
   warn 'UWAGA: bwrap niedostępny. Brak izolacji! Uruchamiaj tylko zaufane strony i konsolę.'

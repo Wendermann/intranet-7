@@ -4,6 +4,7 @@ require 'tmpdir'
 require 'open3'
 require_relative '../rdzen/demon'
 require_relative 'gniazdo'
+require_relative 'test_pdu'
 
 class PodstawyTest < Minitest::Test
   def test_rsa_sha
@@ -111,7 +112,8 @@ class SymulacjaTest < Minitest::Test
   def test_url
     text = 'raise("nie"); $wykonano = true; /[\\/'
     $wykonano = false
-    open_page(text)
+    @tab.navigate(text)
+    assert_equal 'search',@tab.state[:state]
     @tab.navigate('> '+text)
     @clock.advance(2000)
     refute $wykonano
@@ -252,3 +254,4 @@ class SymulacjaTest < Minitest::Test
 end
 
 require_relative 'odbior'
+require_relative 'szukanie'

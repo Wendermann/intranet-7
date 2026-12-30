@@ -1,6 +1,8 @@
 require_relative 'strumien'
+require_relative 'szukanie'
 
 class Tab
+  include Directory
   attr_reader :state,:urls,:stream,:view,:source,:query
   NEWLINES = ["\r","\n","\v","\f","\u0085","\u2028","\u2029"].freeze
   def title=(text)
@@ -70,57 +72,49 @@ class Tab
     url = url.dup.force_encoding('UTF-8')
     return fail_page('Niepoprawny URL') unless url.valid_encoding? && NEWLINES.none? { |c| url.include?(c) }
     @query = ''
-    state.merge!(secure: 'none',cert: nil,docs: 0,bytes: 0,title: url)
+    state.merge!(secure: 'none',cert: nil,docs: 0,bytes: 0,title: url,display: url)
     remember(url,mode)
     return status('start','Gotowe') if url.empty? && mode == :reload
     @source = @core.tab_address(state[:device], state[:id])
     return fail_page('Urządzenie nie jest podłączone') unless source
     status('resolving','Rozpoznawanie nazwy')
     return search(url) unless url.start_with?('> ')
-    # String#split(' ') w Ruby traktowałoby inne białe znaki jak spację.
-    rest = url.delete_prefix('> ')
-    parts = []
-    while (pos = rest.index(' '))
-      parts << rest[0...pos]
-      rest = rest[(pos+1)..]
-    end
-    parts << rest
-    if parts.size == 1
+    @words = parts = url_parts(url)
+    @numeric = parts.size == 1 && numeric?(parts.first)
+    if @numeric
       connect(@core.catalog.pages.find { |page| page[:address] == parts.first })
+    elsif parts.size == 1 || absolute(url) == full_url(parts.first,state[:device])
+      connect(@core.catalog.pages.find { |page| page[:device] == state[:device] && page[:word] == parts.first })
     else
-      @words = parts
       @attempt = 0
       resolve
     end
   end
 
-  def search(query)
-    @query = query
-    service = @core.catalog.pages.find { |p| p[:search] }
-    return connect(service) if service
-    matches = @core.catalog.pages.select { |p| p[:title].include?(query) || p[:word].include?(query) }
-    @view = Window.new(self,clock,{})
-    body = view.document.create_element('body')
-    view.document.append(body)
-    matches.each { |p| body.append({'tag'=>'a','text'=>p[:title],'href'=>'> '+p[:address]}) }
-    body.append('Brak wyników') if matches.empty?
-    state[:title] = 'Katalog'
-    emit('style',source: '')
-    status('streaming','Wyniki wyszukiwania')
-  end
-
   def resolve
     device = state[:device]
-    owner = net.root(device)
+    short = @words.size == 2
+    owner = short ? network_of(device) : net.root(device)
     @words.drop(1).reverse_each.with_index do |word,i|
-      who = net.nodes[owner]
+      network = i.zero? && !short
+      who = net.nodes[short ? device : owner]
       matches = lambda do |n|
         peer = net.nodes[n[:from]]
-        n[:word] == word && (i.zero? ? peer[:kind] == 'router' : peer[:parent] == owner)
+        n[:word] == word && (network ? peer[:kind] == 'router' : network_of(n[:from]) == owner)
       end
       candidates = who[:names].select(&matches)
-      if i.zero? && who[:name] == word
+      if who[:name] == word && (network || (!short && who[:root]))
         candidates << {from: owner,state: 'accepted'}
+      end
+      if network && candidates.empty?
+        # Zagnieżdżone routery ogłaszają się rodzicom, nie poza podsieć.
+        net.nodes.each_value do |router|
+          next unless router[:kind] == 'router'
+          child = router[:names].find { |n| matches.call(n) && net.nodes[n[:from]][:parent] == router[:id] }
+          next unless child
+          who,candidates = router,[child]
+          break
+        end
       end
       local = net.nodes[device][:names].select(&matches)
       if !local.empty?
@@ -155,6 +149,10 @@ class Tab
   end
   def connect(page)
     return fail_page('Brak strony pod tym adresem') unless page
+    unless @numeric
+      state[:url] = urls[@index] = full_url(page[:word],page[:device])
+      state[:display] = short_url(page[:word],page[:device])
+    end
     @origin = page[:origin]
     status('connecting','Otwieranie strumienia')
     @stream = Stream.new(self,@core,page,source)
@@ -214,6 +212,7 @@ class Tab
   end
   def command(m)
     case m[:t]
+    when 'suggest' then suggest(m[:query])
     when 'navigate' then navigate(m[:url])
     when 'reload' then navigate(state[:url],:reload)
     when 'back' then go(-1)

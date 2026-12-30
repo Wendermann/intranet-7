@@ -20,29 +20,13 @@ pub fn icon(p: &Painter, o: Pos2, k: &str, z: f32) {
     match k {
         "router" => {
             for y in [5., -5.] {
-                p.add(Shape::ellipse_filled(
-                    at(0., y),
-                    vec2(24., 12.) * z,
-                    if y > 0. { BLUE } else { teal },
-                ));
-                p.add(Shape::ellipse_stroke(
-                    at(0., y),
-                    vec2(24., 12.) * z,
-                    Stroke::new(1.3 * z, INK),
-                ));
+                p.add(Shape::ellipse_filled(at(0., y), vec2(24., 12.) * z, if y > 0. { BLUE } else { teal }));
+                p.add(Shape::ellipse_stroke(at(0., y), vec2(24., 12.) * z, Stroke::new(1.3 * z, INK)));
             }
             for x in [-1., 1.] {
                 line(at(x * 24., -5.), at(x * 24., 5.), INK);
-                p.arrow(
-                    at(2. * x, -4.),
-                    vec2(x * 14., 6.) * z,
-                    Stroke::new(2. * z, C::WHITE),
-                );
-                p.arrow(
-                    at(16. * x, -12.),
-                    vec2(-x * 13., 6.) * z,
-                    Stroke::new(2. * z, C::WHITE),
-                );
+                p.arrow(at(2. * x, -4.), vec2(x * 14., 6.) * z, Stroke::new(2. * z, C::WHITE));
+                p.arrow(at(16. * x, -12.), vec2(-x * 13., 6.) * z, Stroke::new(2. * z, C::WHITE));
             }
         }
         "switch" => {
@@ -52,11 +36,7 @@ pub fn icon(p: &Painter, o: Pos2, k: &str, z: f32) {
                 box_at(-21. + i as f32 * 6., 7., 5., 5., light);
             }
             for d in [-1., 1.] {
-                p.arrow(
-                    at(-14. * d, -6. + 3. * d),
-                    vec2(28. * d, 0.) * z,
-                    Stroke::new(1.6 * z, C::WHITE),
-                );
+                p.arrow(at(-14. * d, -6. + 3. * d), vec2(28. * d, 0.) * z, Stroke::new(1.6 * z, C::WHITE));
             }
         }
         "pc" => {
@@ -87,18 +67,37 @@ pub fn icon(p: &Painter, o: Pos2, k: &str, z: f32) {
 fn world(d: &Value) -> Pos2 {
     pos2(num(&d["x"]), num(&d["y"]))
 }
+
+fn caption(o: Pos2, width: f32, z: f32, cables: &[(Pos2, Pos2)], occupied: &[Rect]) -> Pos2 {
+    let dx = width / 2. + 9. * z;
+    let below = o + vec2(0., 41. * z);
+    let above = o - vec2(0., 41. * z);
+    [below, below + vec2(dx, 0.), below - vec2(dx, 0.), above, above + vec2(dx, 0.), above - vec2(dx, 0.)]
+        .into_iter()
+        .find(|&center| {
+            let label = Rect::from_center_size(center, vec2(width + 6., 31. * z));
+            !occupied.iter().any(|r| label.intersects(*r))
+                && !cables.iter().any(|&(a, b)| {
+                    let v = b - a;
+                    let t = ((center - a).dot(v) / v.length_sq().max(1.)).clamp(0., 1.);
+                    label.contains(a + v * t)
+                })
+        })
+        .unwrap_or(below)
+}
+
+#[test]
+fn caption_avoids_vertical_link() {
+    let origin = pos2(100., 100.);
+    let c = caption(origin, 60., 1., &[(origin, pos2(100., 300.))], &[]);
+    assert!((c.x - origin.x).abs() > 30.);
+}
 impl State {
     pub fn canvas(&mut self, ui: &mut Ui, c: &Client, t: f64) {
         let (r, b) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let p = ui.painter_at(r);
         if self.net.is_null() {
-            p.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                "Łączenie z rdzeniem…",
-                FontId::proportional(16.),
-                INK,
-            );
+            p.text(r.center(), Align2::CENTER_CENTER, "Łączenie z rdzeniem…", FontId::proportional(16.), INK);
             return;
         }
         let devices = list(&self.net["devices"]);
@@ -116,10 +115,7 @@ impl State {
             self.pan = -bounds.center().to_vec2() - vec2(0., 14.) / self.zoom;
             self.fit = false;
         }
-        let mouse = b
-            .interact_pointer_pos()
-            .or_else(|| b.hover_pos())
-            .unwrap_or(Pos2::ZERO);
+        let mouse = b.interact_pointer_pos().or_else(|| b.hover_pos()).unwrap_or(Pos2::ZERO);
         if b.hovered() {
             let dz = ui.input(|i| i.smooth_scroll_delta.y);
             let old = self.zoom;
@@ -162,25 +158,20 @@ impl State {
         }
         let mut cable = None;
         let mut occupied = Vec::new();
+        let mut cables = Vec::new();
         for l in list(&self.net["links"]) {
             let key = s(&l["id"]);
             let (Some(&a), Some(&end)) = (points.get(s(&l["a"][0])), points.get(s(&l["b"][0]))) else {
                 continue;
             };
             let v = end - a;
+            cables.push((a, end));
             let mid = a + v * ((mouse - a).dot(v) / v.length_sq().max(1.)).clamp(0., 1.);
             if mid.distance(mouse) < 6. {
                 cable = Some(key)
             }
             let selected = key == self.link;
-            p.line_segment(
-                [a, end],
-                if selected {
-                    Stroke::new(4., BLUE)
-                } else {
-                    Stroke::new(2., INK)
-                },
-            );
+            p.line_segment([a, end], if selected { Stroke::new(4., BLUE) } else { Stroke::new(2., INK) });
             let lamp = if l["blocked"] == true {
                 C::ORANGE
             } else if l["up"] != true {
@@ -215,13 +206,7 @@ impl State {
             let a = Rect::from_center_size(o, vec2(62., 50.) * z);
             occupied.push(a);
             if self.selected == key || self.first == key || b.hovered() && a.contains(mouse) {
-                p.rect(
-                    a,
-                    5,
-                    C::from_rgb(225, 241, 253),
-                    Stroke::new(1.5, BLUE),
-                    StrokeKind::Inside,
-                );
+                p.rect(a, 5, C::from_rgb(225, 241, 253), Stroke::new(1.5, BLUE), StrokeKind::Inside);
             }
             icon(&p, o, s(&d["kind"]), z);
             if d["on"] != true {
@@ -230,21 +215,15 @@ impl State {
             if id(&d["pending"]) > 0 {
                 let pos = o + vec2(-22., -17.) * z;
                 p.circle_filled(pos, 8., C::from_rgb(254, 193, 83));
-                p.text(
-                    pos,
-                    Align2::CENTER_CENTER,
-                    id(&d["pending"]),
-                    FontId::proportional(11.),
-                    INK,
-                );
+                p.text(pos, Align2::CENTER_CENTER, id(&d["pending"]), FontId::proportional(11.), INK);
             }
             let addr =
-                d["address"]
-                    .as_str()
-                    .unwrap_or(if d["kind"] == "switch" { "L2" } else { "bez adresu" });
-            for (y, size, text, col) in [(31., 14., s(&d["name"]), INK), (46., 12., addr, BLUE)] {
-                let galley = p.layout_no_wrap(text.into(), FontId::proportional(size * z), col);
-                let rect = Rect::from_center_size(o + vec2(0., y * z), galley.size());
+                d["address"].as_str().unwrap_or(if d["kind"] == "switch" { "L2" } else { "bez adresu" });
+            let title = p.layout_no_wrap(s(&d["name"]).into(), FontId::proportional(14. * z), INK);
+            let number = p.layout_no_wrap(addr.into(), FontId::proportional(12. * z), BLUE);
+            let center = caption(o, title.size().x.max(number.size().x), z, &cables, &occupied);
+            for (y, galley, col) in [(-7., title, INK), (8., number, BLUE)] {
+                let rect = Rect::from_center_size(center + vec2(0., y * z), galley.size());
                 occupied.push(rect);
                 p.rect_filled(rect.expand(1.), 1, C::WHITE);
                 p.galley(rect.min, galley, col);
@@ -281,13 +260,7 @@ impl State {
                 if rect.contains(mouse) {
                     envelope = Some(id(&f["id"]))
                 }
-                p.rect(
-                    rect,
-                    2,
-                    color(s(&f["kind"])),
-                    Stroke::new(1., INK),
-                    StrokeKind::Outside,
-                );
+                p.rect(rect, 2, color(s(&f["kind"])), Stroke::new(1., INK), StrokeKind::Outside);
                 p.add(Shape::line(
                     vec![rect.left_top(), pt + vec2(0., 2.), rect.right_top()],
                     Stroke::new(1.5, C::WHITE),

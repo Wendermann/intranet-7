@@ -22,9 +22,7 @@ const TOOLS: [(&str, &str); 5] = [
     ("server", "Serwer"),
     ("connect", "Kabel"),
 ];
-const TYPES: [&str; 10] = [
-    "NAZWA", "ARP", "ECHO", "PYTANIE", "SUB", "CERT", "DANE", "ACK", "TETNO", "STOP",
-];
+const TYPES: [&str; 10] = ["NAZWA", "ARP", "ECHO", "PYTANIE", "SUB", "CERT", "DANE", "ACK", "TETNO", "STOP"];
 fn num(v: &Value) -> f32 {
     v.as_f64().unwrap_or_default() as f32
 }
@@ -92,7 +90,19 @@ impl State {
     }
     fn receive(&mut self, m: Value, t: f64) {
         match s(&m["t"]) {
+            "disconnected" => {
+                self.notice = "Utracono połączenie z rdzeniem. Ponawiam…".into();
+                self.until = f64::INFINITY;
+                self.clock = Value::Null;
+                self.dialog = Default::default();
+                self.flights.clear();
+                self.events.clear();
+                self.pdu = Value::Null;
+            }
             "topology" => {
+                if self.until.is_infinite() {
+                    self.until = 0.;
+                }
                 self.net = m;
                 if self.device(&self.selected).is_none() {
                     self.selected.clear()
@@ -181,11 +191,7 @@ impl State {
         });
         ui.separator();
         ui.horizontal(|ui| {
-            for (label, action) in [
-                ("Otwórz", "Otwórz"),
-                ("Zapisz", "Zapisz jako"),
-                ("Reset", "Resetuj"),
-            ] {
+            for (label, action) in [("Otwórz", "Otwórz"), ("Zapisz", "Zapisz jako"), ("Reset", "Resetuj")] {
                 if ui.button(label).clicked() {
                     self.file_action = action
                 }
@@ -194,10 +200,7 @@ impl State {
             if ui.selectable_label(self.tool.is_empty(), "Wskaźnik").clicked() {
                 self.choose("")
             }
-            if ui
-                .selectable_label(self.tool == "ping", "✉  Prosty PDU")
-                .clicked()
-            {
+            if ui.selectable_label(self.tool == "ping", "✉  Prosty PDU").clicked() {
                 self.choose("ping")
             }
             let d = self.device(&self.selected);
@@ -206,16 +209,10 @@ impl State {
             if ui.add_enabled(active, Button::new("Ustawienia")).clicked() {
                 self.dialog.open(c, &self.selected)
             }
-            if ui
-                .add_enabled(active, Button::new(if on { "Wyłącz" } else { "Włącz" }))
-                .clicked()
-            {
+            if ui.add_enabled(active, Button::new(if on { "Wyłącz" } else { "Włącz" })).clicked() {
                 c.send(json!({"t":"power","id":self.selected,"on":!on}))
             }
-            if ui
-                .add_enabled(active || !self.link.is_empty(), Button::new("Usuń"))
-                .clicked()
-            {
+            if ui.add_enabled(active || !self.link.is_empty(), Button::new("Usuń")).clicked() {
                 self.remove(c)
             }
             ui.separator();
@@ -282,10 +279,7 @@ impl State {
                     ui.horizontal(|ui| {
                         ui.label(format!("{}   Opóźnienie", self.link));
                         let mut delay = num(&link["delay"]);
-                        if ui
-                            .add(DragValue::new(&mut delay).range(0.0..=60000.).suffix(" ms"))
-                            .changed()
-                        {
+                        if ui.add(DragValue::new(&mut delay).range(0.0..=60000.).suffix(" ms")).changed() {
                             c.send(json!({"t":"link","id":self.link,"delay":delay}));
                         }
                     });
@@ -296,10 +290,7 @@ impl State {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 for (mode, label) in [("sim", "Symulacja"), ("real", "Czas rzeczywisty")] {
                     let selected = self.clock["mode"] == mode;
-                    if ui
-                        .add_sized([135., 40.], Button::new(label).selected(selected))
-                        .clicked()
-                        && !selected
+                    if ui.add_sized([135., 40.], Button::new(label).selected(selected)).clicked() && !selected
                     {
                         c.send(json!({"t":"set_mode","mode":mode}));
                         if mode == "sim" {
@@ -314,13 +305,7 @@ impl State {
     fn simulation(&mut self, ui: &mut Ui, c: &Client) {
         ui.heading("Symulacja");
         ui.horizontal(|ui| {
-            if ui
-                .button(if self.clock["playing"] == true {
-                    "Ⅱ   Pauza"
-                } else {
-                    "▶   Odtwórz"
-                })
-                .clicked()
+            if ui.button(if self.clock["playing"] == true { "Ⅱ   Pauza" } else { "▶   Odtwórz" }).clicked()
             {
                 self.toggle(c)
             }
@@ -333,12 +318,7 @@ impl State {
         });
         let mut speed = num(&self.clock["speed"]);
         if ui
-            .add(
-                Slider::new(&mut speed, 0.01..=10.)
-                    .logarithmic(true)
-                    .text("Prędkość")
-                    .suffix("×"),
-            )
+            .add(Slider::new(&mut speed, 0.01..=10.).logarithmic(true).text("Prędkość").suffix("×"))
             .changed()
         {
             c.send(json!({"t":"speed","value":speed}))
@@ -347,11 +327,7 @@ impl State {
         ui.horizontal(|ui| {
             ui.strong("Zdarzenia");
             ComboBox::from_id_salt("filtr")
-                .selected_text(if self.filter.is_empty() {
-                    "Wszystkie"
-                } else {
-                    &self.filter
-                })
+                .selected_text(if self.filter.is_empty() { "Wszystkie" } else { &self.filter })
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.filter, String::new(), "Wszystkie");
                     for k in TYPES {
@@ -364,11 +340,7 @@ impl State {
             if self.events.is_empty() {
                 ui.label("Wyślij prosty PDU lub wykonaj krok.");
             }
-            for e in self
-                .events
-                .iter()
-                .filter(|e| self.filter.is_empty() || e["kind"] == self.filter)
-            {
+            for e in self.events.iter().filter(|e| self.filter.is_empty() || e["kind"] == self.filter) {
                 let k = s(&e["kind"]);
                 let line = format!(
                     "{:>8.1}  {:<8} {}{}",
@@ -397,10 +369,16 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+            return;
+        }
         let t = ctx.input(|i| i.time);
         let c = &self.client;
         let st = &mut self.st;
-        for _ in 0..2048 {
+        for index in 0..2048 {
+            if index == 2047 {
+                ctx.request_repaint();
+            }
             match c.rx.try_recv() {
                 Ok(m) => st.receive(m, t),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -411,13 +389,15 @@ impl eframe::App for App {
                 Err(_) => break,
             }
         }
-        ctx.request_repaint_after(Duration::from_millis(
-            if st.sim() && st.clock["playing"] == true {
-                16
-            } else {
-                50
-            },
-        ));
+        if st.sim() && st.clock["playing"] == true && !st.flights.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+        st.blink.retain(|_, end| *end > t);
+        for end in st.blink.values().copied().chain([st.until]) {
+            if end.is_finite() && end > t {
+                ctx.request_repaint_after(Duration::from_secs_f64(end - t));
+            }
+        }
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             if !st.pdu.is_null() {
                 st.pdu = Value::Null
@@ -447,52 +427,36 @@ impl eframe::App for App {
             .fill(C::from_rgb(231, 234, 237))
             .stroke(Stroke::new(1., C::from_gray(165)));
         Panel::top("menu").frame(frame).show(ui, |ui| st.top(ui, c, t));
-        Panel::bottom("paleta")
-            .frame(frame)
-            .show(ui, |ui| st.bottom(ui, c));
+        Panel::bottom("paleta").frame(frame).show(ui, |ui| st.bottom(ui, c));
         if st.sim() {
-            Panel::right("symulacja")
-                .exact_size(282.)
-                .resizable(false)
-                .show(ui, |ui| st.simulation(ui, c));
+            Panel::right("symulacja").exact_size(282.).resizable(false).show(ui, |ui| st.simulation(ui, c));
         }
-        CentralPanel::default()
-            .frame(Frame::NONE.fill(C::WHITE))
-            .show(ui, |ui| st.canvas(ui, c, t));
+        CentralPanel::default().frame(Frame::NONE.fill(C::WHITE)).show(ui, |ui| st.canvas(ui, c, t));
         st.windows(&ctx, c);
         if t < st.until {
-            Area::new(Id::unique("uwaga"))
-                .order(Order::Tooltip)
-                .anchor(Align2::CENTER_TOP, [0., 74.])
-                .show(&ctx, |ui| {
+            Area::new(Id::unique("uwaga")).order(Order::Tooltip).anchor(Align2::CENTER_TOP, [0., 74.]).show(
+                &ctx,
+                |ui| {
                     Frame::popup(ui.style()).show(ui, |ui| {
                         ui.colored_label(C::DARK_RED, &st.notice);
                     });
-                });
+                },
+            );
         }
         self.script.shot(&ctx);
     }
 }
 fn main() -> eframe::Result {
-    let viewport = ViewportBuilder::default()
-        .with_inner_size([1280., 800.])
-        .with_min_inner_size([1190., 650.]);
+    let viewport =
+        ViewportBuilder::default().with_inner_size([1280., 800.]).with_min_inner_size([1190., 650.]);
     eframe::run_native(
         "Intranet 7 — Tracer",
-        eframe::NativeOptions {
-            viewport,
-            ..Default::default()
-        },
+        eframe::NativeOptions { viewport, ..Default::default() },
         Box::new(move |cc| {
             okna::theme(&cc.egui_ctx);
             Ok(Box::new(App {
-                client: Client::connect("tracer", None),
-                st: State {
-                    fit: true,
-                    zoom: 1.,
-                    file: "moja-siec".into(),
-                    ..Default::default()
-                },
+                client: Client::connect(&cc.egui_ctx, "tracer", None),
+                st: State { fit: true, zoom: 1., file: "moja-siec".into(), ..Default::default() },
                 script: script::Script::parse(),
             }))
         }),
@@ -502,10 +466,7 @@ fn main() -> eframe::Result {
 #[test]
 fn delivery_removes_only_its_envelope() {
     let mut st = State::default();
-    st.receive(
-        json!({"t":"clock","mode":"sim","now":10,"speed":0.02,"playing":true}),
-        1.,
-    );
+    st.receive(json!({"t":"clock","mode":"sim","now":10,"speed":0.02,"playing":true}), 1.);
     assert!((st.now(1.5) - 20.).abs() < 0.001);
     st.receive(json!({"t":"flights","list":[{"id":9},{"id":8}]}), 1.);
     st.receive(json!({"t":"events","list":[{"n":8}]}), 1.5);
@@ -515,4 +476,8 @@ fn delivery_removes_only_its_envelope() {
     assert_eq!(st.now(9.), 20.);
     st.receive(json!({"t":"clock","mode":"real","now":20,"playing":true}), 9.);
     assert!(st.flights.is_empty());
+    st.receive(json!({"t":"disconnected"}), 2.);
+    assert!(st.until.is_infinite());
+    st.receive(json!({"t":"topology","devices":[]}), 3.);
+    assert_eq!(st.until, 0.);
 }

@@ -17,8 +17,9 @@ class GniazdoTest < Minitest::Test
       FileUtils.mkdir_p("#{dir}/bin")
       %w[rdzen strumien].each { |f| FileUtils.cp("bin/#{f}","#{dir}/bin") }
       %w[rdzen strony topologie].each { |f| File.symlink(File.expand_path(f),"#{dir}/#{f}") }
-      path = "#{dir}/test.sock"
-      env = {'INTRANET_SOCK'=>path,'PATH'=>dir}
+      data = "#{dir}/osobne"
+      path = "#{data}/rdzen.sock"
+      env = {'INTRANET_SOCK'=>nil,'INTRANET_DANE'=>data,'PATH'=>dir}
       stdin,stdout,err,process = Open3.popen3(env,RbConfig.ruby,'bin/rdzen',chdir: dir)
       begin
         assert_includes Timeout.timeout(5) { err.gets },'Brak izolacji'
@@ -55,6 +56,8 @@ class GniazdoTest < Minitest::Test
         assert process.join(5),'Rdzeń nie zakończył się po rozłączeniu'
         assert process.value.success?,err.read
         refute File.exist?(path)
+        assert File.file?("#{data}/stan.json")
+        refute File.exist?("#{dir}/dane")
       ensure
         @sock&.close
         Process.kill('TERM',process.pid) if process.alive?

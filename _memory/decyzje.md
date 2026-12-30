@@ -147,7 +147,7 @@ Strona może wymusić własną **preambułę**: mały kawałek, który ma się p
 - Przeglądarka zapamiętuje preambułę osobno dla każdej strony. Przy kolejnym wejściu od razu pokazuje zapamiętaną,
   a gdy dojdzie ta z serwera, porównuje je (całe bajty, nie 2-bitowy skrót, bo ten myliłby się co czwarty raz):
   - zgodna: nic się nie zmienia;
-  - inna: tym razem zostaje stara, nowa jest zapisana i obowiązuje **od następnego wejścia**.
+  - inna: nowa obowiązuje **od chwili, gdy poda ją serwer**: od razu zastępuje starą na ekranie i w pamięci.
 - **Twardy reload** (Ctrl+Shift+R) pomija zapamiętaną: czeka na preambułę z serwera, pokazuje ją i zapisuje.
 - Ustalenia wykonawcze: preambuła ma tylko węzły i własny pseudo-Rust, bez skryptów, `.exe` i działających
   odnośników, najwyżej 2 KB. Znika z pierwszym węzłem treści albo, na życzenie strony, dopiero po `load`.

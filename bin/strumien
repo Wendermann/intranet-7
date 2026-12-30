@@ -3,6 +3,7 @@ require 'socket'
 require 'json'
 require 'optparse'
 require 'timeout'
+require 'fileutils'
 $stdout.sync = true
 Dir.chdir(File.expand_path('..',__dir__))
 url = ARGV.shift || abort('Użycie: bin/strumien URL [--pc ID] [--sekundy N]')
@@ -11,13 +12,14 @@ OptionParser.new do |opts|
   opts.on('--pc ID') { |v| device = v }
   opts.on('--sekundy N',Float) { |v| seconds = v }
 end.parse!
-path = ENV.fetch('INTRANET_SOCK','dane/rdzen.sock')
+dir = ENV.fetch('INTRANET_DANE','dane')
+path = ENV.fetch('INTRANET_SOCK',File.join(dir,'rdzen.sock'))
 begin
   sock = UNIXSocket.new(path)
 rescue Errno::ENOENT, Errno::ECONNREFUSED
-  Dir.mkdir('dane',0700) unless Dir.exist?('dane')
-  Process.detach(spawn('bin/rdzen',out: ['dane/rdzen.log','a'],err: [:child,:out],in: File::NULL,pgroup: true))
-  warn 'Uruchamiam rdzeń. Ostrzeżenia o izolacji: dane/rdzen.log'
+  FileUtils.mkdir_p(dir,mode: 0700)
+  Process.detach(spawn('bin/rdzen',out: [File.join(dir,'rdzen.log'),'a'],err: [:child,:out],in: File::NULL,pgroup: true))
+  warn 'Uruchamiam rdzeń. Ostrzeżenia o izolacji w rdzen.log w katalogu danych.'
   Timeout.timeout(10) do
     begin
       sock = UNIXSocket.new(path)
@@ -37,6 +39,7 @@ send_msg.call(t: 'hello',app: 'browser',device:)
 send_msg.call(t: 'navigate',url:)
 finish = Process.clock_gettime(Process::CLOCK_MONOTONIC)+seconds
 buffer = ''.b
+seen = {}
 loop do
   left = finish-Process.clock_gettime(Process::CLOCK_MONOTONIC)
   break if left <= 0 || !IO.select([sock],nil,nil,left)
@@ -45,6 +48,12 @@ loop do
     m = JSON.parse(buffer.slice!(0,i+1).delete_prefix('--- '),symbolize_names: true)
     case m[:t]
     when 'dom' then puts render(m[:root]).strip
+    when 'search'
+      m[:results].each do |r|
+        next if seen[r[:url]]
+        seen[r[:url]] = true
+        puts "#{r[:title]}  #{r[:url]} — #{r[:description]}"
+      end
     when 'ask'
       prompt = m[:kind] == 'name' ? "Przyjąć nazwę #{m[:word]} dla #{m[:address]}?" : m[:message]
       warn prompt

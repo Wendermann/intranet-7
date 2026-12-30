@@ -1,6 +1,6 @@
 require 'minitest/autorun'
 require 'tmpdir'
-require_relative 'rdzen'
+require_relative '../rdzen/rdzen'
 
 class PodgladPdu < Minitest::Test
   def test_koperta_w_pauzie

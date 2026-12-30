@@ -2,10 +2,12 @@ name: Pracownia
 pages:
   - word: proba
     title: Próba głosu
+    description: Stuknij i posłuchaj odpowiedzi. Wspólny licznik głosów na żywo.
     file: proba.yaml
     scripts: [proba.rb]
     styles: [proba.rs]
   - word: '⑦'
     title: Siódma próba
+    description: Druga strona pracowni w izbi. Sprawdź, jak działa echo między kartami.
     file: proba.yaml
     scripts: [proba.rb]

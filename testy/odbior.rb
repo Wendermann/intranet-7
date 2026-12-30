@@ -157,13 +157,8 @@ class SymulacjaTest
     assert_equal newer[:address],messages.find { |m| m[:t] == 'ask' }[:address]
   end
 
-  def test_wyszukiwanie
-    page[:search] = true
-    page[:scripts] = ['document.title = location.search']
-    query = '$(echo abc) [x] /tmp ; exit!'
-    view = open_page(query)
-    assert_equal query,view.title
-    assert_equal query,view.location.search
+  def test_nawigator
+    view = open_page
     assert_equal 'pc1',view.navigator.device
     before = view.performance.now
     @clock.advance(15)
