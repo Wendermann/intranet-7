@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$root/okna"
+cargo build --quiet --release --bin tracer
+case "${XAUTHORITY:-}" in
+    */xvfb-run.*/Xauthority*) unset WAYLAND_DISPLAY ;;
+esac
+target=${CARGO_TARGET_DIR:-target}
+case "$target" in /*) ;; *) target=$PWD/$target ;; esac
+cd "$root"
+exec "$target/release/tracer" "$@"

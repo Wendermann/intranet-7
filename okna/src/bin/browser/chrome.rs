@@ -2,7 +2,9 @@ use super::*;
 
 fn tool(ui: &mut Ui, p: Pos2, symbol: &str, tip: &str, on: bool) -> bool {
     let r = Rect::from_center_size(p, vec2(30., 30.));
-    let response = ui.interact(r, ui.scope_id().with(tip), Sense::click()).on_hover_text(tip);
+    let response = ui
+        .interact(r, ui.scope_id().with(tip), Sense::click())
+        .on_hover_text(tip);
     if response.hovered() && on {
         ui.painter().rect_filled(r, 6, C::from_gray(225));
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -23,7 +25,11 @@ fn lock(p: &Painter, center: Pos2, color: C) {
         Stroke::new(1.5, color),
         StrokeKind::Outside,
     );
-    p.rect_filled(Rect::from_center_size(center + vec2(0., 2.), vec2(12., 9.)), 2, color);
+    p.rect_filled(
+        Rect::from_center_size(center + vec2(0., 2.), vec2(12., 9.)),
+        2,
+        color,
+    );
 }
 impl App {
     pub(super) fn chrome(&mut self, ui: &mut Ui, state: &Value) {
@@ -31,14 +37,21 @@ impl App {
         let w = r.width();
         let p = ui.painter().clone();
         let center = |x| r.min + vec2(x, 26.);
-        let drag =
-            ui.interact(Rect::from_min_size(r.min, vec2(w, 52.)), ui.scope_id().with("drag"), Sense::drag());
+        let drag = ui.interact(
+            Rect::from_min_size(r.min, vec2(w, 52.)),
+            ui.scope_id().with("drag"),
+            Sense::drag(),
+        );
         if drag.drag_started() {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag)
         }
-        for (i, color) in [C::from_rgb(255, 95, 87), C::from_rgb(255, 189, 46), C::from_rgb(39, 201, 63)]
-            .into_iter()
-            .enumerate()
+        for (i, color) in [
+            C::from_rgb(255, 95, 87),
+            C::from_rgb(255, 189, 46),
+            C::from_rgb(39, 201, 63),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let pos = center(20. + i as f32 * 21.);
             let response = ui.interact(
@@ -48,7 +61,13 @@ impl App {
             );
             p.circle_filled(pos, 6.5, color);
             if response.hovered() {
-                p.text(pos, Align2::CENTER_CENTER, ["×", "−", "+"][i], FontId::proportional(13.), TEXT);
+                p.text(
+                    pos,
+                    Align2::CENTER_CENTER,
+                    ["×", "−", "+"][i],
+                    FontId::proportional(13.),
+                    TEXT,
+                );
             }
             if response.clicked() {
                 ui.ctx().send_viewport_cmd(match i {
@@ -67,14 +86,18 @@ impl App {
         if tool(ui, center(178.), "❯", "Dalej", state["forward"] == true) {
             self.command("forward")
         }
-        let field = Rect::from_center_size(center(w / 2.), vec2((w - 482.).min(644.), 33.));
+        let field = Rect::from_center_size(center(w / 2. - 80.), vec2((w - 610.).min(644.), 33.));
         let addr_id = Id::unique("url");
         let focused = ui.memory(|m| m.has_focus(addr_id));
         p.rect_filled(field, 9, C::WHITE);
         p.rect_stroke(
             field,
             9,
-            if focused { Stroke::new(2., BLUE) } else { Stroke::new(1., C::from_gray(216)) },
+            if focused {
+                Stroke::new(2., BLUE)
+            } else {
+                Stroke::new(1., C::from_gray(216))
+            },
             StrokeKind::Inside,
         );
         let color = match s(&state["secure"]) {
@@ -83,11 +106,19 @@ impl App {
             _ => MUTED,
         };
         let key = center(field.left() + 18.);
-        lock(&p, key, color);
-        if ui
-            .interact(Rect::from_center_size(key, Vec2::splat(26.)), Id::unique("lock"), Sense::click())
-            .on_hover_text("Certyfikat")
-            .clicked()
+        let certificate = !matches!(s(&state["state"]), "error" | "start") && state["secure"] == "ok";
+        if certificate {
+            lock(&p, key, color);
+        }
+        if certificate
+            && ui
+                .interact(
+                    Rect::from_center_size(key, Vec2::splat(26.)),
+                    Id::unique("lock"),
+                    Sense::click(),
+                )
+                .on_hover_text("Certyfikat")
+                .clicked()
         {
             self.opts.inspector = true;
             self.tabs.get_mut(&self.active).unwrap().tools.section = 4;
@@ -106,7 +137,8 @@ impl App {
         if self.focus || addr.gained_focus() {
             addr.request_focus();
             if let Some(mut st) = TextEdit::load_state(ui.ctx(), addr_id) {
-                st.cursor.set_char_range(Some(text::CCursorRange::select_all_str(self.address.as_str())));
+                st.cursor
+                    .set_char_range(Some(text::CCursorRange::select_all_str(self.address.as_str())));
                 TextEdit::store_state(ui.ctx(), addr_id, st);
             }
             self.focus = false;
@@ -131,31 +163,61 @@ impl App {
             self.command("reload")
         }
         let muted = self.tabs[&self.active].muted;
-        if tool(ui, center(w - 210.), if muted { "⊘" } else { "♫" }, "Wycisz kartę", true) {
+        if tool(
+            ui,
+            center(w - 335.),
+            if muted { "⊘" } else { "♫" },
+            "Wycisz kartę",
+            true,
+        ) {
             self.tabs.get_mut(&self.active).unwrap().muted ^= true;
+            self.audio.send(json!({"t":"mute","tab":self.active,"on":!muted}));
         }
-        let device_rect = Rect::from_center_size(center(w - 143.), vec2(94., 30.));
+        let label = |dev: &Value| {
+            format!(
+                "{}  ·  {}",
+                visible(s(&dev["name"])),
+                dev["address"].as_str().unwrap_or("bez adresu")
+            )
+        };
+        let selected = list(&self.devices)
+            .iter()
+            .find(|d| d["id"] == state["device"])
+            .map(label)
+            .unwrap_or_else(|| "Brak urządzenia".into());
+        let device_rect = Rect::from_center_size(center(w - 205.), vec2(220., 30.));
         ui.scope_builder(
-            UiBuilder::new().max_rect(device_rect).layout(Layout::left_to_right(Align::Center)),
+            UiBuilder::new()
+                .max_rect(device_rect)
+                .layout(Layout::left_to_right(Align::Center)),
             |ui| {
-                ComboBox::from_id_salt("device").width(86.).selected_text(s(&state["device"])).show_ui(
-                    ui,
-                    |ui| {
+                ComboBox::from_id_salt("device")
+                    .width(214.)
+                    .truncate()
+                    .selected_text(selected)
+                    .show_ui(ui, |ui| {
                         for dev in list(&self.devices) {
-                            let text =
-                                format!("{}  ·  {}  {}", s(&dev["id"]), s(&dev["name"]), s(&dev["address"]));
+                            let text = label(dev);
                             if ui.selectable_label(state["device"] == dev["id"], text).clicked() {
                                 self.client
                                     .send(json!({"t":"set_device","tab":self.active,"device":dev["id"]}))
                             }
                         }
-                    },
-                );
+                    });
             },
         );
-        let saved = list(&self.library["favorites"]).iter().any(|v| v["url"] == state["url"]);
-        if tool(ui, center(w - 69.), if saved { "★" } else { "☆" }, "Zakładka", !self.raw.is_empty()) {
-            self.client.send(json!({"t":"favorite","url":state["url"],"title":state["title"],"on":!saved}))
+        let saved = list(&self.library["favorites"])
+            .iter()
+            .any(|v| v["url"] == state["url"]);
+        if tool(
+            ui,
+            center(w - 69.),
+            if saved { "★" } else { "☆" },
+            "Zakładka",
+            !self.raw.is_empty(),
+        ) {
+            self.client
+                .send(json!({"t":"favorite","url":state["url"],"title":state["title"],"on":!saved}))
         }
         if tool(ui, center(w - 26.), "+", "Nowa karta", true) {
             self.command("new_tab")
@@ -180,7 +242,13 @@ impl App {
             );
             p.vline(rect.left(), rect.y_range(), Stroke::new(1., C::from_gray(210)));
             if dx > 60. {
-                p.text(close.center(), Align2::CENTER_CENTER, "×", FontId::proportional(16.), MUTED);
+                p.text(
+                    close.center(),
+                    Align2::CENTER_CENTER,
+                    "×",
+                    FontId::proportional(16.),
+                    MUTED,
+                );
                 let title = if entry["state"] == "dried" {
                     format!("{} · {}", s(&entry["title"]), s(&entry["status"]))
                 } else {
@@ -244,10 +312,17 @@ impl App {
             .frame(Frame::NONE.fill(C::WHITE).inner_margin(26).corner_radius(16))
             .show(ctx, |ui| {
                 ui.set_width(390.);
-                ui.heading(if name { "Zaufać tej nazwie?" } else { "Wiadomość ze strony" });
+                ui.heading(if name {
+                    "Zaufać tej nazwie?"
+                } else {
+                    "Wiadomość ze strony"
+                });
                 ui.add_space(12.);
                 if name {
-                    ui.label(format!("Urządzenie „{}” proponuje powiązanie:", visible(s(&q["from"]))));
+                    ui.label(format!(
+                        "Urządzenie „{}” proponuje powiązanie:",
+                        visible(s(&q["from"]))
+                    ));
                     ui.add_space(8.);
                     ui.label(
                         RichText::new(format!("{}   →   {}", visible(s(&q["word"])), s(&q["address"])))
@@ -269,17 +344,28 @@ impl App {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let yes = if name { "Akceptuj" } else { "OK" };
                     if ui
-                        .add_sized([106., 32.], Button::new(RichText::new(yes).color(C::WHITE)).fill(BLUE))
+                        .add_sized(
+                            [106., 32.],
+                            Button::new(RichText::new(yes).color(C::WHITE)).fill(BLUE),
+                        )
                         .clicked()
                     {
-                        answer = Some(if kind == "prompt" { json!(&tab.prompt) } else { json!(true) });
+                        answer = Some(if kind == "prompt" {
+                            json!(&tab.prompt)
+                        } else {
+                            json!(true)
+                        });
                     }
                     if kind != "alert"
                         && ui
                             .add_sized([94., 32.], Button::new(if name { "Odrzuć" } else { "Anuluj" }))
                             .clicked()
                     {
-                        answer = Some(if kind == "prompt" { Value::Null } else { json!(false) });
+                        answer = Some(if kind == "prompt" {
+                            Value::Null
+                        } else {
+                            json!(false)
+                        });
                     }
                 });
             });

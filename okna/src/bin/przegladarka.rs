@@ -32,7 +32,10 @@ struct Options {
 }
 impl Options {
     fn parse() -> Self {
-        let mut o = Self { after: 2., ..Default::default() };
+        let mut o = Self {
+            after: 2.,
+            ..Default::default()
+        };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             let mut next = || args.next().expect("brak argumentu");
@@ -46,7 +49,8 @@ impl Options {
                     let arg = next();
                     let (xy, t) = arg.split_once('@').expect("X,Y@SEKUNDY");
                     let (x, y) = xy.split_once(',').expect("X,Y");
-                    o.clicks.push_back((t.parse().unwrap(), pos2(x.parse().unwrap(), y.parse().unwrap())));
+                    o.clicks
+                        .push_back((t.parse().unwrap(), pos2(x.parse().unwrap(), y.parse().unwrap())));
                 }
                 _ => {
                     eprintln!(
@@ -70,6 +74,7 @@ struct Tab {
 }
 struct App {
     client: Client,
+    audio: okna::audio::Audio,
     opts: Options,
     start: Instant,
     active: u64,
@@ -90,6 +95,7 @@ impl App {
         let client = Client::connect("browser", opts.device.take());
         Self {
             client,
+            audio: okna::audio::Audio::new(),
             opts,
             start: Instant::now(),
             active: 0,
@@ -106,26 +112,35 @@ impl App {
         }
     }
     fn current(&self) -> &Value {
-        list(&self.states).iter().find(|x| id(&x["id"]) == self.active).unwrap_or(&Value::Null)
+        list(&self.states)
+            .iter()
+            .find(|x| id(&x["id"]) == self.active)
+            .unwrap_or(&Value::Null)
     }
     fn command(&self, t: &str) {
         self.client.send(json!({"t":t,"tab":self.active}))
     }
     fn navigate(&self, url: &str) {
-        self.client.send(json!({"t":"navigate","tab":self.active,"url":url}))
+        self.client
+            .send(json!({"t":"navigate","tab":self.active,"url":url}))
     }
     fn receive(&mut self, ctx: &Context, msg: Value) {
         let key = id(&msg["tab"]);
         match s(&msg["t"]) {
             "devices" => self.devices = msg["devices"].clone(),
             "library" => self.library = msg,
-            "sim" => self.playing = msg["playing"] == true,
+            "sim" => {
+                self.playing = msg["playing"] == true;
+                self.audio.send(msg);
+            }
+            "notes" | "audio_stop" => self.audio.send(msg),
             "disconnected" => self.disconnected = true,
             "tabs" => {
                 let prev = self.active;
                 self.active = id(&msg["active"]);
                 let previous = std::mem::replace(&mut self.states, msg["tabs"].clone());
-                self.tabs.retain(|k, _| list(&self.states).iter().any(|x| id(&x["id"]) == *k));
+                self.tabs
+                    .retain(|k, _| list(&self.states).iter().any(|x| id(&x["id"]) == *k));
                 for x in list(&self.states) {
                     let tab = self.tabs.entry(id(&x["id"])).or_default();
                     let old = list(&previous).iter().find(|p| p["id"] == x["id"]);
@@ -149,7 +164,9 @@ impl App {
                 }
             }
             _ => {
-                let Some(tab) = self.tabs.get_mut(&key) else { return };
+                let Some(tab) = self.tabs.get_mut(&key) else {
+                    return;
+                };
                 match s(&msg["t"]) {
                     "ask" => tab.questions.push_back(msg),
                     "console" | "doc" | "sources" => tab.tools.receive(msg),
@@ -184,9 +201,13 @@ impl App {
         match s(&state["state"]) {
             "start" => self.home(ui),
             "streaming" | "dried" if !tab.page.root.is_null() => {
-                tab.page.view.selected =
-                    if self.opts.inspector && tab.tools.section == 0 { tab.tools.selected } else { 0 };
-                tab.page.show(ui, &self.client, self.active, !tab.questions.is_empty());
+                tab.page.view.selected = if self.opts.inspector && tab.tools.section == 0 {
+                    tab.tools.selected
+                } else {
+                    0
+                };
+                tab.page
+                    .show(ui, &self.client, self.active, !tab.questions.is_empty());
             }
             other => {
                 ui.add_space(ui.available_height() * 0.33);
@@ -194,6 +215,7 @@ impl App {
                     if other == "error" || other == "dried" {
                         ui.label(RichText::new("⚠").size(42.).color(C::from_rgb(195, 85, 34)));
                         ui.label(RichText::new(status).size(23.));
+                        ui.label("Sprawdź adres i połączenie urządzenia w Tracerze albo wróć do poprzedniej strony.");
                         if state["secure"] == "bad" {
                             ui.label(visible(s(&state["cert"]["note"])));
                             if ui.button("Kontynuuj mimo ryzyka").clicked() {
@@ -267,9 +289,12 @@ impl eframe::App for App {
             }
             if self.opts.inspector {
                 let tab = self.tabs.get_mut(&self.active).unwrap();
-                tab.tools.show(ui, &self.client, &state, &tab.page, &mut self.opts.inspector);
+                tab.tools
+                    .show(ui, &self.client, &state, &tab.page, &mut self.opts.inspector);
             }
-            CentralPanel::default().frame(Frame::NONE.fill(C::WHITE)).show(ui, |ui| self.content(ui, &state));
+            CentralPanel::default()
+                .frame(Frame::NONE.fill(C::WHITE))
+                .show(ui, |ui| self.content(ui, &state));
             self.dialog(&ctx);
         } else {
             CentralPanel::default().show(ui, |ui| {
@@ -299,13 +324,29 @@ impl eframe::App for App {
                 let file = std::fs::File::create(path).expect("nie można zapisać zrzutu");
                 let mut encoder = png::Encoder::new(file, img.width() as u32, img.height() as u32);
                 encoder.set_color(png::ColorType::Rgba);
-                encoder.write_header().unwrap().write_image_data(img.as_raw()).unwrap();
+                encoder
+                    .write_header()
+                    .unwrap()
+                    .write_image_data(img.as_raw())
+                    .unwrap();
                 done.send_viewport_cmd(ViewportCommand::Close);
             });
         }
     }
 }
 fn main() -> eframe::Result {
+    let args: Vec<_> = std::env::args().collect();
+    if args.get(1).is_some_and(|arg| arg == "--render-notes") {
+        if args.len() != 4 {
+            eprintln!("przegladarka --render-notes PLIK.yaml CEL.wav");
+            std::process::exit(2);
+        }
+        if let Err(e) = okna::audio::render(&args[2], &args[3]) {
+            eprintln!("Nie udało się zapisać koncertu: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let opts = Options::parse();
     let viewport = ViewportBuilder::default()
         .with_inner_size([1280., 800.])
@@ -313,7 +354,10 @@ fn main() -> eframe::Result {
         .with_decorations(false);
     eframe::run_native(
         "Intranet 7",
-        eframe::NativeOptions { viewport, ..Default::default() },
+        eframe::NativeOptions {
+            viewport,
+            ..Default::default()
+        },
         Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, opts)))),
     )
 }

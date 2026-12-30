@@ -9,6 +9,7 @@ class Network
     @config, @clock, @report = config, clock, report || proc {}
     @nodes, @links, @arp, @learned, @pdus, @busy = {}, {}, {}, {}, {}, {}
     @number = 0
+    @in_flight = {}
     @macs = {}
     config[:devices].each do |d|
       Array(d[:ports]).each do |port|
@@ -273,8 +274,12 @@ class Network
     epoch = @epoch
     sender = mac(source,hop)
     receiver = p[:request] || p[:kind] == 'NAZWA' ? BROADCAST : mac(hop,source)
+    if clock.mode == 'sim'
+      @in_flight[n] = describe(n,p,l,t0,t1,sender,receiver,"W drodze do #{b}")
+    end
     @report.call(:flight, {id: n, link: id, from: a, to: b, t0:, t1:, kind: p[:kind]})
     clock.after(t1-clock.now,true) do
+      @in_flight.delete(n)
       frame = distort(p)
       reason = if epoch != @epoch || !usable?(l)
                  'zmiana topologii'
@@ -326,6 +331,14 @@ class Network
   end
 
   def record(n,at,p,drop,link,t0,t1,sender,receiver,action)
+    pdus[n] = describe(n,p,link,t0,t1,sender,receiver,action)
+    pdus.shift if pdus.size > 1000
+    @report.call(:event,{n:,time: clock.now,from: p[:from],at:,kind: p[:kind],info: pdus[n][:summary],result: drop ? 'drop' : 'ok'})
+  end
+
+  def pdu(n) = @in_flight[n] || pdus.fetch(n)
+
+  def describe(n,p,link,t0,t1,sender,receiver,action)
     bytes = p[:payload]
     cipher = ''
     plain = bytes
@@ -352,8 +365,6 @@ class Network
     label = {'ARP'=>p[:request] ? 'Kto ma adres?' : 'Adres sprzętowy','NAZWA'=>'Propozycja',
              'PYTANIE'=>'Szukane słowo','DANE'=>'Odszyfrowany fragment'}.fetch(p[:kind],'Dane')
     layer.call('Treść',label=>plain,'Decyzja'=>action)
-    pdus[n] = {n:,title: p[:kind],summary: "#{p[:src]} → #{p[:dst]} · #{action}",layers:,cipher:,plain:}
-    pdus.shift if pdus.size > 1000
-    @report.call(:event,{n:,time: clock.now,from: p[:from],at:,kind: p[:kind],info: pdus[n][:summary],result: drop ? 'drop' : 'ok'})
+    {n:,title: p[:kind],summary: "#{p[:src]} → #{p[:dst]} · #{action}",layers:,cipher:,plain:}
   end
 end

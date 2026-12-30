@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 
+pub mod audio;
 pub mod page;
 pub mod scene;
 pub mod style;

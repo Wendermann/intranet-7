@@ -81,6 +81,21 @@ def strojenie(x, oczekiwana)
            .map { |m| [m, zgodnosc(x, CZEST / hz(m), od, ile)] }.max_by(&:last)
 end
 
+# Kotły mają nieharmoniczne składowe. Szukamy najsilniejszej w widmie
+# całego uderzenia (okno Hanna, algorytm Goertzela, najpierw co 0,25 Hz).
+def kociol(x)
+  y = x.each_with_index.map { |v,i| v * (1 - Math.cos(2*Math::PI*i/(x.size-1))) }
+  moc = lambda do |f|
+    k = 2*Math.cos(2*Math::PI*f/CZEST)
+    a = b = 0.0
+    y.each { |v| a,b = v+k*a-b,a }
+    a*a+b*b-k*a*b
+  end
+  f = (60..200).step(0.25).max_by(&moc)
+  f = ([f-0.25,60].max..[f+0.25,200].min).step(0.01).max_by(&moc)
+  69 + 12*Math.log2(f/440.0)
+end
+
 FileUtils.mkdir_p([CEL, POBRANE])
 lista = INSTRUMENTY.flat_map { |_, (wzor, nuty, *)| nuty.map { |n| format(wzor, n) } }
 kolejka = Queue.new
@@ -104,15 +119,11 @@ INSTRUMENTY.each do |nazwa, (wzor, nuty, maks, poziom)|
     wzm = [poziom / rms, 0.95 / szczyt].min
     zanik = [(x.size * 0.12).to_i, 1].max
     x = x.each_with_index.map { |s, i| s * wzm * [1.0, (x.size - i) / zanik.to_f].min }
-    if kotly
-      wys = (40..60).step(0.1).max_by { |m| zgodnosc(x, CZEST / hz(m), 6000, 12_000) }
-    else
-      wys, = strojenie(x, midi(n) + przes)
-    end
     plik = "#{nazwa}_#{n.sub('#', 'is')}.ogg"
     Open3.capture2("ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", CZEST.to_s, "-ac", "1", "-i", "-",
                    "-c:a", "libvorbis", "-q:a", "3", "-map_metadata", "-1", File.join(CEL, plik),
                    stdin_data: x.map { |s| (s * 32_767).round.clamp(-32_768, 32_767) }.pack("s<*"), binmode: true)
+    wys = kotly ? kociol(pcm(File.join(CEL, plik))) : strojenie(x, midi(n) + przes).first
     { "plik" => plik, "midi" => wys.round(2) }
   end
   puts "#{nazwa}: przesunięcie #{przes}, " + bank[nazwa].map { |p| p["midi"] }.join(" ")

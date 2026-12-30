@@ -123,6 +123,7 @@ impl<'a> Scene<'a> {
         let n = if kind == "star" { 2 * sides } else { sides };
         let mut mesh = Mesh::default();
         mesh.colored_vertex(center, c);
+        let mut outline = Vec::with_capacity(n);
         for i in 0..n {
             let radius = r * match kind {
                 "star" if i % 2 == 1 => ratio.clamp(0., 1.),
@@ -130,8 +131,22 @@ impl<'a> Scene<'a> {
                 _ => 1.,
             };
             let angle = self.f.angle + TAU * (i as f32 / n as f32 - 0.25);
-            mesh.colored_vertex(center + Vec2::angled(angle) * radius, c);
-            mesh.add_triangle(0, i as u32 + 1, ((i + 1) % n) as u32 + 1);
+            outline.push(center + Vec2::angled(angle) * radius);
+        }
+        // Wachlarz zachowuje wcięcia. Wygładzamy tylko obrys, nie styki trójkątów.
+        let half = 0.5 / self.p.pixels_per_point();
+        for i in 0..n {
+            let v = outline[i];
+            let a = (v - outline[(i + n - 1) % n]).normalized().rot90();
+            let b = (outline[(i + 1) % n] - v).normalized().rot90();
+            let offset = (a + b) * (half / (1. + a.dot(b)).max(0.12));
+            mesh.colored_vertex(v - offset, c);
+            mesh.colored_vertex(v + offset, Color32::TRANSPARENT);
+            let j = 1 + i as u32 * 2;
+            let k = 1 + ((i + 1) % n) as u32 * 2;
+            mesh.add_triangle(0, j, k);
+            mesh.add_triangle(j, j + 1, k);
+            mesh.add_triangle(k, j + 1, k + 1);
         }
         self.p.add(mesh);
     }
