@@ -31,13 +31,17 @@ class Tab
     state.merge!(state: stage,status: text)
     @client.tabs
   end
-  def fail_page(text) = status('error',text)
+  def fail_page(text)
+    @waiting = @preview = nil
+    status('error',text)
+  end
   def dried = status('dried','Strumień wysechł')
   def close
     @generation += 1
     stream&.close
     view&.close
     @view = @stream = @sources = nil
+    @waiting = @preview = @page = @cached = @reveal = nil
     @dirty = false
     emit('audio_stop')
   end
@@ -66,8 +70,9 @@ class Tab
     navigate(urls[@index],:reload)
   end
 
-  def navigate(url,mode = :push)
+  def navigate(url,mode = :push,hard: false)
     close
+    @hard = hard
     raise 'Niepoprawny URL' unless url.is_a?(String)
     url = url.dup.force_encoding('UTF-8')
     return fail_page('Niepoprawny URL') unless url.valid_encoding? && NEWLINES.none? { |c| url.include?(c) }
@@ -137,9 +142,7 @@ class Tab
     end
     page = @core.catalog.pages.find { |p| p[:device] == owner && p[:word] == @words.first }
     return fail_page('Brak strony') unless page
-    gen = @generation
-    net.send_packet(device,owner,'PYTANIE',@words.first) { connect(page) if gen == @generation && !stream }
-    clock.after(1500) { later if gen == @generation && !stream }
+    connect(page,ask_server: true)
   end
   def later
     @attempt += 1
@@ -147,27 +150,117 @@ class Tab
     gen = @generation
     clock.after(100) { resolve if gen == @generation }
   end
-  def connect(page)
+  def connect(page,ask_server: false)
     return fail_page('Brak strony pod tym adresem') unless page
     unless @numeric
       state[:url] = urls[@index] = full_url(page[:word],page[:device])
       state[:display] = short_url(page[:word],page[:device])
     end
     @origin = page[:origin]
+    @page = page
     status('connecting','Otwieranie strumienia')
-    @stream = Stream.new(self,@core,page,source)
+    @cache_key = JSON.generate([state[:device],@origin,page[:address],page[:word]])
+    @cached = cache[@cache_key] unless @hard
+    if @cached
+      begin
+        show_preamble(YAML.safe_load(@cached).fetch('preamble'),'cache','waiting')
+      rescue StandardError
+        cache.delete(@cache_key)
+        @cached = nil
+      end
+    end
+    @waiting = clock.now
+    check_connection(@generation)
+    if ask_server
+      query_server(@generation)
+    else
+      @stream = Stream.new(self,@core,page,source)
+    end
+  end
+
+  def query_server(gen)
+    return unless gen == @generation && @waiting && !stream
+    net.send_packet(state[:device],@page[:device],'PYTANIE',@page[:word]) do
+      @stream = Stream.new(self,@core,@page,source) if gen == @generation && @waiting && !stream
+    end
+    clock.after(1500) { query_server(gen) }
+  end
+
+  def lost_target?
+    @page && @core.catalog.pages.none? do |p|
+      p.values_at(:origin,:address,:word) == @page.values_at(:origin,:address,:word)
+    end
+  end
+
+  def check_connection(gen)
+    clock.after(12_000) do
+      next unless gen == @generation && @waiting
+      if clock.now-@waiting >= 12_000
+        stream&.close
+        fail_page('Przerwano połączenie: brak odpowiedzi serwera')
+      else
+        check_connection(gen)
+      end
+    end
+  end
+
+  def cache = @core.store.data['preambles'] ||= {}
+
+  def show_preamble(data,origin,comparison)
+    preview = Preamble.new(data)
+    @preview = preview.mode
+    emit('preamble',origin:,comparison:,root: preview.root.wire,source: preview.style,token: @generation)
+  end
+
+  def server_preamble(data,raw)
+    if @cached == raw
+      emit('preamble',origin: 'cache',comparison: 'same')
+    else
+      result = @cached ? 'replaced' : @hard ? 'hard' : 'first'
+      show_preamble(data,'server',result)
+    end
+    if state[:secure] == 'ok' && cache[@cache_key] != raw
+      cache[@cache_key] = raw
+      @core.persist
+    end
+  rescue Psych::Exception,KeyError,RuntimeError => e
+    reject_preview(e.message)
+  end
+
+  def reject_preview(reason)
+    Catalog.reject_preamble(@page,reason)
+    cache.delete(@cache_key)
+    @preview = nil
+    emit('preamble',comparison: 'invalid')
+    @core.refresh
+  end
+
+  def reveal
+    @waiting = nil
+    return unless @preview
+    @preview = nil
+    @reveal = true
+    dirty
   end
   def certificate(cert)
     state.merge!(cert:,secure: cert[:valid] ? 'ok' : 'bad')
     cert[:valid] ? @client.tabs : fail_page('Nieprawidłowy podpis certyfikatu')
   end
   def receive(data,raw)
+    @waiting = clock.now if @waiting
     size = raw.bytesize
     state[:docs] += 1
     state[:bytes] += size
     emit('doc',n: state[:docs],time: clock.now,bytes: size,head: raw[0,120])
     case data.keys.first
+    when 'preamble'
+      server_preamble(data['preamble'],raw) if state[:docs] == 1
     when 'meta'
+      if state[:docs] == 1 && cache.delete(@cache_key)
+        @core.persist
+        @preview = nil
+        emit('preamble',comparison: 'removed')
+      end
       @sources = {yaml: '',ruby: +'',rust: ''}
       @source_nodes = []
       state[:title] = data['meta']
@@ -181,6 +274,8 @@ class Tab
     when 'node'
       remember_node(data['node'],data['depth'])
       view.append_part(data['node'],data['depth'])
+      tag = data['node']['tag']
+      reveal if @preview != 'load' && %w[#text img canvas video input textarea progress hr].include?(tag)
     when 'script'
       if data['inline']
         remember_node({'tag'=>'script','text'=>data['script']},data['depth'])
@@ -188,7 +283,9 @@ class Tab
         @sources[:ruby] << data['script'] << "\n"
       end
       view.script(data['script'])
-    when 'load' then view.loaded
+    when 'load'
+      view.loaded
+      reveal
     when 'append'
       doc = view.document
       parent = data['to'] ? doc.get_element_by_id(data['to']) : doc.body
@@ -208,13 +305,22 @@ class Tab
   def flush(now)
     return unless @dirty && view && now-@last_dom >= 1.0/15
     @dirty,@last_dom = false,now
-    emit('dom',rev: @rev += 1,root: view.document.body&.wire || view.document.wire)
+    emit('dom',rev: @rev += 1,root: view.document.body&.wire || view.document.wire,reveal: !!@reveal)
   end
   def command(m)
     case m[:t]
     when 'suggest' then suggest(m[:query])
     when 'navigate' then navigate(m[:url])
-    when 'reload' then navigate(state[:url],:reload)
+    when 'reload' then navigate(state[:url],:reload,hard: m[:hard] == true)
+    when 'preamble_error'
+      if @page && m[:token] == @generation
+        if m[:origin] == 'server' || (@cached && @cached == cache[@cache_key] && state[:docs] > 0)
+          reject_preview(m[:error])
+        elsif state[:docs].zero?
+          cache.delete(@cache_key)
+          @cached = @preview = nil
+        end
+      end
     when 'back' then go(-1)
     when 'forward' then go(1)
     when 'set_device' then switch(m[:device])

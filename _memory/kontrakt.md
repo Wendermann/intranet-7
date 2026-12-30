@@ -20,7 +20,13 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
   - `url`: pełny adres po rozpoznaniu lub zapytanie, `display`: tekst do paska (domyślnie `url`).
   - `state`: `start` | `search` (oba rysowane przez Rust) | `resolving` | `connecting` | `streaming` | `dried` | `error`
   - `status`: tekst po polsku; `secure`: `none|ok|bad`; `cert`: `{subject,issuer,n,e,sha,signature,valid,note}` lub null
-- `dom` `{tab,rev,root:NODE}` – całe drzewo, najwyżej 15/s
+- `dom` `{tab,rev,root:NODE,reveal?:bool}` – całe drzewo, najwyżej 15/s. `reveal:true`
+  pozwala zdjąć preambułę dopiero w tej samej klatce, w której jest już co narysować.
+- `preamble` `{tab,origin?,comparison,root?:NODE,source?,token?}` – osobny, nieaktywny
+  widok, bez zdarzeń. `origin`: `cache` lub `server`. `waiting` pokazuje wersję z pamięci,
+  `first`, `hard`, `replaced` pokazują nową z serwera (`root`, `source` i `token` w komplecie).
+  `same` aktualizuje tylko inspektor, bez wymiany drzewa czy restartu animacji.
+  `removed` lub `invalid` kasuje widok. Błąd połączenia ma pierwszeństwo przed preambułą.
 - `style` `{tab,source}` – źródło mini-Rusta (pusty tekst = brak stylu)
 - `frame` `{tab,node,w,h,px,palette}` – klatka dla `video`/`canvas`/`img`; `palette` = 7 napisów `#rrggbb`
 - `notes` `{tab,node,t0,notes:[[start_s,dlugosc_s,instrument,midi,glosnosc0_1],…],title}` – `t0` = czas taktu w s od
@@ -39,7 +45,11 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
 - `scroll` `{tab,x,y}`, `focus` `{tab,node}`
 
 ## Przeglądarka → rdzeń
-- `new_tab{device?,url?}` `close_tab{tab}` `activate{tab}` `navigate{tab,url}` `back{tab}` `forward{tab}` `reload{tab}` `stop{tab}`
+- `new_tab{device?,url?}` `close_tab{tab}` `activate{tab}` `navigate{tab,url}` `back{tab}` `forward{tab}` `reload{tab,hard?}` `stop{tab}`
+- `reload` bez `hard` lub z `false` (Ctrl+R) korzysta z pamięci. `hard:true` (Ctrl+Shift+R)
+  pomija odczyt, ale zapisuje otrzymaną preambułę. Oba warianty są w menu kontekstowym odświeżania.
+- `preamble_error{tab,token,origin,error}` – diagnostyka programu preambuły. Token identyfikuje
+  nawigację; błąd nie wyłącza strony. Tracer pokazuje go w statusie usługi.
 - `set_device{tab,device}` – przełącza kartę na inne urządzenie
 - `suggest{tab,query}` – podpowiedzi bez wysyłania pakietów; strzałki zaznaczają pozycję,
   Enter otwiera ją albo wysyła wpisany tekst przez `navigate`.
@@ -233,7 +243,8 @@ puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/prob
   Dopasowanie nie rozróżnia wielkości liter ani polskich znaków diakrytycznych.
 - Wewnątrz symulacji płyną dokumenty YAML od `---` do `...`. `doc` odpowiada jednemu
   dokumentowi, `head` zawiera jego początek, `bytes` liczy bajty przed szyfrowaniem.
-  Kolejność: `meta` (tytuł), `style` (tekst), kolejne `node` (mapa węzła bez dzieci,
+  Kolejność po CERT: opcjonalny `preamble` (mapa `yaml`, `style`, `until`), `meta` (tytuł),
+  `style` (tekst), kolejne `node` (mapa węzła bez dzieci,
   `depth` na poziomie dokumentu, body = 0, tekst osobno) przeplatane `script` (Ruby),
   `load`, następnie `message`, `append` lub `error`. `load` nie kończy strumienia.
   `dom` może już zawierać część strony, kolejne wersje nadal najwyżej 15/s.
@@ -254,6 +265,9 @@ pages:
     title: Próba głosu
     description: Stuknij i posłuchaj odpowiedzi.
     file: proba.yaml
+    preamble: strojenie.yaml
+    preamble_style: strojenie.rs
+    preamble_until: load
     scripts: [proba.rb]
     styles: [proba.rs]
 ```
@@ -264,6 +278,21 @@ i stylów są opcjonalne. Style są łączone, każdy skrypt dociera osobno po s
 treści w kolejności z manifestu. Pliki wczytywane względem katalogu
 usługi z manifestu przed nawigacją. `bad_signature: true` na poziomie manifestu
 pozwala pokazać ostrzeżenie certyfikatu. Program stylu dostaje okno, rdzeń go nie wykonuje.
+
+### Preambuła strony
+Wszystkie trzy pola są opcjonalne. `preamble` wskazuje plik z dokumentami YAML jak dla
+strony, `preamble_style` oddzielny program sceny, a `preamble_until` to `content`
+(domyślnie do pierwszej treści, nie pustej otoczki body) lub `load` (do zakończenia
+statycznych skryptów). Limit dokumentu to 2048 bajtów łącznie ze stylem. Tylko statyczne
+węzły tekstu, układu, obrazów i postępu. Nie wolno używać skryptów, `.exe`, pól `on_*`,
+odnośników ani kontrolek interaktywnych. Zła preambuła nie blokuje zwykłej strony.
+
+Przy każdym wejściu serwer ponownie czyta pliki preambuły. Przed SUB, już po rozwiązaniu
+adresu, można pokazać ostatnią wersję dla tego komputera, urządzenia serwera, usługi,
+adresu i słowa strony. Kłódka nadal czeka na poprawny CERT. Rdzeń porównuje pełne bajty
+pierwszego dokumentu, nie SHA-2. Zmieniona wersja zastępuje zapamiętaną natychmiast,
+bez czekania na `meta` lub `load`. Brak preambuły w nowym strumieniu usuwa starą.
+Pamięć jest częścią `stan.json` w katalogu danych i czyści się razem z historią.
 
 Plik strony to strumień YAML bez aliasów i obiektów Ruby. Każdy dokument jest węzłem:
 ```yaml

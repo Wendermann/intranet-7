@@ -12,6 +12,7 @@ pub struct Inspector {
     requested: bool,
     log: VecDeque<Value>,
     docs: VecDeque<Value>,
+    preamble: &'static str,
     command: String,
     history: Vec<String>,
     index: usize,
@@ -71,6 +72,17 @@ impl Inspector {
     }
     pub fn receive(&mut self, msg: Value) {
         match s(&msg["t"]) {
+            "preamble" => {
+                self.preamble = match s(&msg["comparison"]) {
+                    "waiting" => "zapamiętana · czekam na serwer",
+                    "same" => "zapamiętana · zgodna z serwerem",
+                    "replaced" => "z serwera · zapamiętana podmieniona na nową",
+                    "hard" => "z serwera · pominięto pamięć",
+                    "removed" => "usunięta przez serwer",
+                    "invalid" => "pominięta z powodu błędu",
+                    _ => "z serwera · pierwsze pobranie",
+                };
+            }
             "sources" => self.source = msg,
             "doc" => {
                 if self.docs.len() >= 500 {
@@ -171,6 +183,9 @@ impl Inspector {
                     });
                 }
                 3=>{
+                    if !self.preamble.is_empty() {
+                        ui.label(format!("Preambuła: {}",self.preamble));
+                    }
                     ui.label(format!("{} dokumentów   ·   {} B",state["docs"],state["bytes"]));
                     ScrollArea::vertical().stick_to_bottom(true).show(ui,|ui|{
                         for doc in &self.docs{

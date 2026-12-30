@@ -4,6 +4,9 @@ pages:
     title: Próba głosu
     description: Stuknij i posłuchaj odpowiedzi. Wspólny licznik głosów na żywo.
     file: proba.yaml
+    preamble: strojenie.yaml
+    preamble_style: strojenie.rs
+    preamble_until: load
     scripts: [proba.rb]
     styles: [proba.rs]
   - word: '⑦'

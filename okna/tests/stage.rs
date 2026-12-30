@@ -108,6 +108,18 @@ fn s7_odd() {
 }
 
 #[test]
+fn preamble_has_its_own_program() {
+    let source = include_str!("../../strony/proba/strojenie.rs");
+    let yaml = include_str!("../../strony/proba/strojenie.yaml");
+    assert!(source.len()+yaml.len() <= 2048);
+    let program = compile(source).unwrap();
+    let mut stage = Recorder::default();
+    let root = json!({"u":1,"tag":"body","c":[{"u":2,"tag":"h1"},{"u":3,"tag":"p"}]});
+    assert!(program.draw(&root,&mut stage).unwrap().is_empty());
+    assert_eq!(stage.0.iter().filter(|(name,_)| name=="place").count(),2);
+}
+
+#[test]
 fn demo_and_all_instruments() {
     let ctx = Context::default();
     let mut v = okna::scene::View::default();

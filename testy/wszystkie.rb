@@ -71,7 +71,7 @@ class SymulacjaTest < Minitest::Test
     assert @tab.view.document.body.text_content.include?('Takt')
     pdu = @net.pdus.values.find { |p| !p[:cipher].empty? }
     assert_operator pdu[:layers].size,:>=,3
-    assert_includes pdu[:plain],"---\nmeta:"
+    assert_includes pdu[:plain],"---\npreamble:"
     assert @net.arp.key?(%w[pc1 r1])
     refute_empty @net.learned['s1']
   end
@@ -255,3 +255,4 @@ end
 
 require_relative 'odbior'
 require_relative 'szukanie'
+require_relative 'preambula'

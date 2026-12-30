@@ -12,6 +12,8 @@ use std::{
 mod chrome;
 #[path = "browser/inspector.rs"]
 mod inspector;
+#[path = "browser/preamble.rs"]
+mod preamble;
 #[path = "browser/search.rs"]
 mod search;
 #[path = "browser/start.rs"]
@@ -66,6 +68,7 @@ impl Options {
 }
 #[derive(Default)]
 struct Tab {
+    preview: Option<preamble::Preamble>,
     results: Value,
     page: Page,
     tools: Inspector,
@@ -120,6 +123,9 @@ impl App {
     fn command(&self, t: &str) {
         self.client.send(json!({"t":t,"tab":self.active}))
     }
+    fn reload(&self, hard: bool) {
+        self.client.send(json!({"t":"reload","tab":self.active,"hard":hard}))
+    }
     fn navigate(&self, url: &str) {
         self.client.send(json!({"t":"navigate","tab":self.active,"url":url}))
     }
@@ -161,6 +167,9 @@ impl App {
                 for x in list(&self.states) {
                     let tab = self.tabs.entry(id(&x["id"])).or_default();
                     let old = list(&previous).iter().find(|p| p["id"] == x["id"]);
+                    if matches!(s(&x["state"]), "resolving" | "start" | "error" | "dried") {
+                        tab.preview = None;
+                    }
                     // audio_stop może pochodzić z Ruby bez nawigacji.
                     if matches!(s(&x["state"]), "resolving" | "start" | "error")
                         && old.is_some_and(|p| p["state"] != x["state"] || p["url"] != x["url"])
@@ -197,6 +206,13 @@ impl App {
                     return;
                 };
                 match s(&msg["t"]) {
+                    "preamble" => tab.preamble(ctx, &self.client, msg),
+                    "dom" => {
+                        tab.page.receive(ctx, &self.client, &msg);
+                        if msg["reveal"] == true {
+                            tab.reveal();
+                        }
+                    }
                     "search" => tab.results = msg,
                     "ask" => tab.questions.push_back(msg),
                     "console" | "doc" | "sources" => tab.tools.receive(msg),
@@ -207,7 +223,12 @@ impl App {
     }
     fn shortcuts(&mut self, ctx: &Context) {
         let key = |modifiers, key| ctx.input_mut(|i| i.consume_key(modifiers, key));
-        for (k, cmd) in [(Key::T, "new_tab"), (Key::W, "close_tab"), (Key::R, "reload")] {
+        if key(Modifiers::CTRL | Modifiers::SHIFT, Key::R) {
+            self.reload(true);
+        } else if key(Modifiers::CTRL, Key::R) {
+            self.reload(false);
+        }
+        for (k, cmd) in [(Key::T, "new_tab"), (Key::W, "close_tab")] {
             if key(Modifiers::CTRL, k) {
                 self.command(cmd)
             }
@@ -228,6 +249,9 @@ impl App {
     fn content(&mut self, ui: &mut Ui, state: &Value) {
         let status = s(&state["status"]);
         let tab = self.tabs.get_mut(&self.active).unwrap();
+        if tab.show_preview(ui, &self.client, self.active, self.playing) {
+            return;
+        }
         match s(&state["state"]) {
             "start" => self.home(ui),
             "search" => {

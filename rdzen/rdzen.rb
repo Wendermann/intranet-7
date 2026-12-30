@@ -237,7 +237,10 @@ class Client
         else
           t.switch(core.devices.first[:id])
         end
-      elsif t.source != core.tab_address(device,t.state[:id]) || t.stream && !t.stream.available?
+      elsif t.lost_target?
+        t.close
+        t.fail_page('Przerwano połączenie: strona jest niedostępna')
+      elsif t.source != core.tab_address(device,t.state[:id])
         t.switch(device)
       end
     end
@@ -311,7 +314,11 @@ class Client
       data['favorites'].delete_if { |f| f['url'] == m[:url] }
       data['favorites'] << m.slice(:title,:url).transform_keys(&:to_s) if m[:on]
       library
-    when 'clear_history' then data['history'].clear; library
+    when 'clear_history'
+      data['history'].clear
+      data.delete('preambles')
+      core.persist
+      library
     else @tabs.fetch(id).command(m)
     end
   end

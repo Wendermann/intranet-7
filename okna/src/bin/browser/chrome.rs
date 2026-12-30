@@ -1,6 +1,9 @@
 use super::*;
 
 fn tool(ui: &mut Ui, p: Pos2, symbol: &str, tip: &str, on: bool) -> bool {
+    icon(ui, p, symbol, tip, on).clicked() && on
+}
+fn icon(ui: &mut Ui, p: Pos2, symbol: &str, tip: &str, on: bool) -> Response {
     let r = Rect::from_center_size(p, vec2(30., 30.));
     let response = ui.interact(r, ui.scope_id().with(tip), Sense::click()).on_hover_text(tip);
     if response.hovered() && on {
@@ -14,7 +17,7 @@ fn tool(ui: &mut Ui, p: Pos2, symbol: &str, tip: &str, on: bool) -> bool {
         FontId::proportional(21.),
         if on { MUTED } else { C::from_gray(182) },
     );
-    on && response.clicked()
+    response
 }
 fn lock(p: &Painter, center: Pos2, color: C) {
     p.rect_stroke(
@@ -153,8 +156,21 @@ impl App {
             if tool(ui, center(field.right() - 17.), "×", "Zatrzymaj", true) {
                 self.command("stop")
             }
-        } else if tool(ui, center(field.right() - 17.), "↻", "Odśwież", true) {
-            self.command("reload")
+        } else {
+            let refresh = icon(ui, center(field.right() - 17.), "↻", "Odśwież", true);
+            if refresh.clicked() {
+                self.reload(false);
+            }
+            refresh.context_menu(|ui| {
+                if ui.button("Odśwież    Ctrl+R").clicked() {
+                    self.reload(false);
+                    ui.close();
+                }
+                if ui.button("Odśwież bez pamięci preambuły    Ctrl+Shift+R").clicked() {
+                    self.reload(true);
+                    ui.close();
+                }
+            });
         }
         let muted = self.tabs[&self.active].muted;
         if tool(ui, center(w - 335.), if muted { "⊘" } else { "♫" }, "Wycisz kartę", true) {

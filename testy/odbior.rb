@@ -29,7 +29,7 @@ class SymulacjaTest
     assert_includes versions.last,'Koniec'
     assert_equal 'Początek:Koniec!/PoczątekKoniec',@tab.state[:title]
     docs = output.select { |m| m[:t] == 'doc' }.map { |m| m[:head].lines[1].split(':').first }
-    assert_equal %w[meta style node node node script node node script script load],docs.first(11)
+    assert_equal %w[preamble meta style node node node script node node script script load],docs.first(12)
   end
 
   def test_serwer_wspolny
@@ -110,7 +110,7 @@ class SymulacjaTest
     records = @net.pdus.values
     bad = records.find { |p| p[:summary].include?('niezgodna suma') }
     refute_nil bad
-    ok = records.find { |p| p[:title] == 'DANE' && p[:summary].include?('Dostarczy') && p[:plain].include?('meta:') }
+    ok = records.find { |p| p[:title] == 'DANE' && p[:summary].include?('Dostarczy') && p[:plain].include?('preamble:') }
     assert_equal %w[Kabel Ramka Pakiet Strumień RSA-3 Treść],ok[:layers].map { |l| l[:name] }
     assert_equal bad[:layers][3],ok[:layers][3]
     assert_match(/\A[0-3]+\z/,ok[:cipher])

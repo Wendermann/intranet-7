@@ -1,5 +1,6 @@
 require_relative 'okno'
 require_relative 'siec'
+require_relative 'preambula'
 
 class Catalog
   attr_reader :pages, :dirs
@@ -33,14 +34,36 @@ class Catalog
           sources[:ruby] = scripts.join("\n")
           sources[:rust] = Array(item['styles']).map { |name| read.call(name) }.join("\n")
           server = File.file?(base+'/server.rb') ? read.call('server.rb') : ''
-          pages << {word:,title:,description:,address:,sources:,server:,device: d[:id],origin: "#{d[:id]}/#{site[:dir]}",
-                    scripts:,bad: spec['bad_signature'] == true}
+          page = {word:,title:,description:,address:,sources:,server:,device: d[:id],origin: "#{d[:id]}/#{site[:dir]}",
+                  scripts:,bad: spec['bad_signature'] == true,site:}
+          pages << page
+          if item.keys.any? { |k| k.to_s.start_with?('preamble') }
+            page[:preamble] = -> { Preamble.load(item,read) }
+            self.class.preamble(page)
+          end
         end
       rescue StandardError => e
         site[:status] = "Błąd usługi: #{e.class}"
       end
     end
     net.advertise
+  end
+
+  # Walidacja przy wczytaniu usługi daje od razu diagnostykę w tracerze.
+  # Przy SUB czytamy ponownie, żeby zmiana plików nie wymagała restartu.
+  def self.preamble(page)
+    page[:preamble]&.call
+  rescue StandardError => e
+    reject_preamble(page,e.message)
+    nil
+  end
+
+  def self.reject_preamble(page,reason)
+    page[:preamble] = nil
+    message = "Preambuła „#{page[:word]}”: #{reason}. Strona działa bez niej."
+    site = page[:site]
+    site[:status] = message
+    site[:pages].find { |p| p[:address] == page[:address] }[:status] = message
   end
 end
 
@@ -68,10 +91,6 @@ class Stream
     end
   end
 
-  def available?
-    @core.catalog.pages.any? { |p| p[:origin] == @page[:origin] && p[:address] == @page[:address] }
-  end
-
   def subscribe
     return if @closed || @cert
     packet(:up,'SUB',@page[:address]) do |subject|
@@ -92,6 +111,10 @@ class Stream
     return unless @cert && !@started && !@closed
     @started = true
     sources = @page[:sources]
+    if @page[:preamble]
+      intro = Catalog.preamble(@page)
+      intro ? write(:down,{'preamble'=>intro}) : @core.refresh
+    end
     write(:down,{'meta'=>@page[:title]})
     write(:down,{'style'=>sources[:rust]})
     parts = yaml_docs(sources[:yaml])
@@ -110,6 +133,7 @@ class Stream
     @server.join(@client,@page[:server])
     heartbeat
   rescue Psych::Exception,KeyError => e
+    close
     @tab.fail_page("Błąd źródła strony: #{e.message}")
   end
 
