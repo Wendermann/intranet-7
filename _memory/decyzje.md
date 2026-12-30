@@ -125,11 +125,14 @@ Pełny stos: YAML = HTML, Ruby = JS, pseudo-Rust = styl, **`.exe` (PE32+, maszyn
 - Używają go strony, które liczą dużo: demoscena, gra 3D, shrine Cirno, centrum bezpieczeństwa.
 
 # Etap 2d: skrócony URL i wyszukiwarka
-- Części URL-a: `> {usługa} {urządzenie} {sieć}`. **W tej samej podsieci pisze się tylko `> {usługa} {urządzenie}`.**
-  - Dwie części rozwiązuje się zawsze względem urządzenia, na którym działa karta, z nazw, które ono usłyszało
+- Części URL-a: `> {usługa} {urządzenie} {sieć}`. Pisze się tylko tyle części, ile trzeba, żeby wyjść poza własne miejsce:
+  `> {usługa}` na tym samym urządzeniu, `> {usługa} {urządzenie}` w tej samej podsieci, trzy części gdzie indziej.
+  Przykład: z urządzenia `me` strona próbna to `> proba`, z sąsiedniego `> proba me`, z innej sieci `> proba me izbi`.
+  - Własne usługi nie wymagają zgody na nazwę, a ich ruch nie wychodzi na kabel.
+  - Jedna część w postaci adresu siódemkowego (`> 3.0.6.1.2:3`) to zawsze adres, nie nazwa usługi.
+  - Krótsze postacie rozwiązuje się zawsze względem urządzenia, na którym działa karta, z nazw, które ono usłyszało
     i zaakceptowało. To samo krótkie słowo w innej podsieci może prowadzić gdzie indziej.
-  - Pełna, trzyczęściowa postać też działa w tej samej podsieci. Pasek adresu pokazuje krótką, gdy strona jest
-    lokalna. Historia, zakładki i odnośniki na stronach trzymają pełną, żeby działały z każdego urządzenia.
+  - Pełna, trzyczęściowa postać działa wszędzie. Pasek adresu pokazuje najkrótszą, która wystarcza. Historia, zakładki i odnośniki na stronach trzymają pełną, żeby działały z każdego urządzenia.
 - **Wyszukiwarka jest wbudowana w przeglądarkę**, a nie jest stroną: nazwy i tak same się rozgłaszają, więc nie
   potrzeba serwera z indeksem ani robota. Zastępuje pole `search: true` w `site.yaml`.
   - Urządzenia razem z nazwą rozgłaszają swoje usługi (słowo, tytuł, krótki opis). Własna podsieć jest więc znana
