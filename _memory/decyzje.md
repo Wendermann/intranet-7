@@ -102,8 +102,9 @@ jasnego sanktuarium na polanie z niebem według prawdziwej godziny.
 - **Gładkie bryły z mgłą i iskrami**, światło zniczy, linie starego monitora.
 - **Wielu graczy**: karta na innym komputerze w symulacji to drugi gracz, widoczny jako zjawa; pozycje jadą
   strumieniem przez symulowaną sieć.
-- **Tylko złoty stos**: świat (mapa, bryły, napisy) w YAML, który dopływa strumieniem; ruch, kolizje i zdarzenia
-  w Ruby strony przez DOM i zdarzenia klawiatury/myszy; rysowanie w pseudo-Ruście. Bez HTML, JS, CSS i gotowych
+- **Tylko złoty stos**: świat (mapa, bryły, napisy) w YAML, który dopływa strumieniem; `.exe` na RISC-V liczy
+  ciężką logikę (ruch, kolizje, iskry, ruch zjaw, położenie słońca) i żywe tekstury do canvasa (ogień, runy);
+  Ruby strony łączy całość: klawiatura, mysz, DOM, sieć, wywołania `.exe`; bryły, mgłę i światło rysuje pseudo-Rust. Bez HTML, JS, CSS i gotowych
   silników 3D. Okno dostaje wyłącznie ogólne słowa głębi w języku sceny (kamera, bryły, mgła, światło), nic
   specyficznego dla tej gry.
 - Wymaga po drodze: blokady kursora (jak pointer lock), kilku klawiszy naraz i szybkiej ścieżki dla zmian
