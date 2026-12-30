@@ -141,4 +141,17 @@ Pełny stos: YAML = HTML, Ruby = JS, pseudo-Rust = styl, **`.exe` (PE32+, maszyn
     sieć odpowiada tym, co sama zna, a wyniki dopływają strumieniem w miarę odpowiedzi.
   - Nazwa odrzucona przez urządzenie nie pojawia się w jego wynikach.
 
+# Etap 2e: preambuła
+Strona może wymusić własną **preambułę**: mały kawałek, który ma się pokazać, zanim dojdzie reszta strumienia.
+- Preambuła to zawsze pierwszy dokument po certyfikacie. Przeglądarka czeka na nią przy **każdym** wejściu.
+- Przeglądarka zapamiętuje preambułę osobno dla każdej strony. Przy kolejnym wejściu od razu pokazuje zapamiętaną,
+  a gdy dojdzie ta z serwera, porównuje je (całe bajty, nie 2-bitowy skrót, bo ten myliłby się co czwarty raz):
+  - zgodna: nic się nie zmienia;
+  - inna: tym razem zostaje stara, nowa jest zapisana i obowiązuje **od następnego wejścia**.
+- **Twardy reload** (Ctrl+Shift+R) pomija zapamiętaną: czeka na preambułę z serwera, pokazuje ją i zapisuje.
+- Ustalenia wykonawcze: preambuła ma tylko węzły i własny pseudo-Rust, bez skryptów, `.exe` i działających
+  odnośników, najwyżej 2 KB. Znika z pierwszym węzłem treści albo, na życzenie strony, dopiero po `load`.
+  Zapamiętana należy do konkretnego urządzenia i strony: gdy nazwa prowadzi dziś gdzie indziej, nie jest
+  pokazywana. Kłódka zamyka się dopiero po sprawdzeniu certyfikatu, a błąd połączenia zastępuje preambułę.
+
 izbi
