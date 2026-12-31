@@ -166,6 +166,9 @@ fn demo_and_all_instruments() {
         stage.lens(80,60,30,2);
         stage.polygon(10,10,10,7,ink);
         stage.rect(40,40,24,16,ink);
+        stage.quad(0,0,40,4,36,30,2,26,ink);
+        stage.fade(0,0,40,0,40,30,0,30,ink,Ink::rgba(0,0,0,0));
+        stage.limb(10,10,8,60,40,3,ink);
         stage.rock(50,50,25,8,2,ink);
         stage.tie("one","two",1,ink);
         stage.group(10,10,0.6,1.5){
@@ -174,6 +177,8 @@ fn demo_and_all_instruments() {
                 match el {
                     "p" => {
                         stage.spiral(&el,0,0,18,20,0,30,ink);
+                        let pen=stage.scrawl(&el,200,120,160,60,0.1,0,1,ink);
+                        stage.scrawl(&el,200,0.4,160,60,0.1,110,pen,ink);
                         y=stage.read(el,0,0,20,100,ink);
                     }
                     "input" if el.attr("placeholder")=="Pisz" => {

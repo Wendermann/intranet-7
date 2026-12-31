@@ -64,9 +64,12 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
 - `event{tab,node,type,detail}` – `click{x,y}` `input{value}` `change{value}` `submit` `keydown{key}` `keyup{key}`
   Enter w polu tekstowym: najpierw `change` i `submit`, potem `keydown`, żeby skrypt mógł wyczyścić pole.
   `mouseenter` `mouseleave` `mousemove{x,y}` (x,y w pikselach canvasa) `resize{w,h}` (node null = document)
-  `pull{dx,dy}` po puszczeniu przeciągnięcia dłuższego niż 3 punkty, `wheel{dy}` najwyżej co 60 ms
+  `pull{dx,dy,vx,vy}` po puszczeniu przeciągnięcia dłuższego niż 3 punkty (`vx,vy`: prędkość ręki na
+  sekundę), `wheel{dx,dy}` najwyżej co 60 ms
   - `mouseenter/mouseleave/mousemove` tylko gdy węzeł ma to zdarzenie w `on`
   - `pull` i `wheel` dostaje najbliższy przodek (albo sam węzeł), który ich nasłuchuje
+  - Gdy po drodze nikt nie nasłuchuje `wheel`, dwa palce i kółko ciągną najbliższy element z `pull`:
+    porcje `pull{dx,dy,held:true}` co najmniej co 60 ms i dopiero po odpowiedzi strony, na końcu `held:false`
 - `visibility{on}` – okno zwinięte albo zasłonięte; nieaktywna karta też jest ukryta
 - `eval{tab,code,selected}` – konsola Ruby; `set_yaml{tab,node,yaml}` – podmiana węzła z inspektora
 - `answer{id,value}`; `get_sources{tab}`; `favorite{url,title,on}`; `clear_history`; `continue_insecure{tab}`
@@ -150,6 +153,9 @@ jest osobnym przykładem, nie wywołuj wszystkich na jednym elemencie.
 | `stage.rock(30,40,15,11,2,ink);` | Bryła o nieregularnym obrysie: środek, promień, liczba wierzchołków, faza deformacji. |
 | `stage.thread(0,0,70,40,2,ink);` | Nić od x1,y1 do x2,y2 o grubości 2. |
 | `stage.rect(40,30,80,24,ink);` | Wypełniony prostokąt: środek, szerokość, wysokość. Obraca się z grupą. |
+| `stage.quad(0,0,40,4,36,30,2,26,ink);` | Czworokąt: cztery rogi po kolei. |
+| `stage.fade(0,0,40,0,40,30,0,30,ink,shadow);` | Czworokąt z przejściem: rogi 1 i 2 pierwszym tuszem, 3 i 4 drugim. |
+| `stage.limb(10,10,8,60,40,3,ink);` | Zaokrąglony walec: x1,y1, promień, x2,y2, promień, tusz. |
 | `stage.tie("sun","moon",1,ink);` | Nić między punktami wystawienia dwóch oryginałów z id w DOM, również w różnych grupach. Po rysowaniu, brak końca = pomiń. |
 | `stage.group(300,250,t,1.2) { ... }` | Przenieś początek, obróć o t i powiększ 1,2 razy. Grupy można zagnieżdżać. |
 | `stage.orbit(120,t) { ... }` | Przesuń początek po okręgu: promień, kąt. Nie obraca eksponatów. |
@@ -160,6 +166,7 @@ jest osobnym przykładem, nie wywołuj wszystkich na jednym elemencie.
 | `let dy = stage.read(el,20,40,18,580,ink);` | Składaj od lewego górnego x,y, pismo 18, długość wiersza 580, zwraca zajętą wysokość. |
 | `let h = stage.measure(&el,18,580);` | Wysokość tekstu przy danym piśmie i szerokości, bez rysowania. |
 | `let dy = stage.write(el,20,40,18,580,ink);` | Pole tekstowe bez ramki, od lewego górnego x,y; zwraca wysokość. |
+| `let pen = stage.scrawl(el,300,0.4,180,60,0.1,110,1,ink);` | Pismo flamastrem, największe mieszczące się w ramce: środek x, kąt na walcu, szerokość, wysokość, przechył, promień walca o poziomej osi, ile liter już napisano (0–1). Promień 0 = płasko, wtedy drugi argument to y. Ramka dalej niż ćwierć obrotu od przodu jest niewidoczna, kąty się nie zawijają. Zwraca wysokość wielkiej litery. |
 | `stage.arc(el,300,250,24,130,-1.57,ink);` | Tekst po okręgu: środek, pismo, promień, kąt środka napisu. |
 | `stage.spiral(el,300,250,18,50,0,32,ink);` | Środek, pismo, promień startowy, kąt startowy, przyrost promienia na obrót. |
 | `stage.wave(el,300,250,20,9,180,t,ink);` | Środek, pismo, amplituda, długość fali, faza. |
@@ -175,6 +182,11 @@ od 0 do 1 przez tyle sekund od pojawienia się, `el.held()` czy element jest trz
 i `el.pull_y()` to przesunięcie chwytu w układzie elementu. Animacja: `stage.group(200,100,sin(t)*0.1,1) { stage.place(el,0,0,18,ink); }`.
 Przeciąganie elementu z nasłuchem `pull` nie przesuwa płaszczyzny.
 
+`glide` i puszczony `pull` jadą tą samą sprężyną krytycznie tłumioną. Rysuj `el.glide("at")+el.pull_x()`,
+a stronie każ dodać `dx` do `at`: suma jest ciągła przy puszczeniu, odpowiedzi i ponownym chwycie.
+Rzecz puszczona w ruchu dojeżdża o `vx/9`; dodaj tyle do celu, a zatrzyma się bez cofnięcia.
+Bez odpowiedzi strony w ciągu 0,5 s wraca na miejsce. Opór na końcach licz w scenie z atrybutów.
+
 `place` i `read` wybierają instrument po tagu. Przykłady w formacie pliku YAML:
 - `{tag: p, children: ["Idź ", {tag: a, href: "> proba me izbi", text: "tutaj"}, " albo zostań."]}`.
   Także `br` łamie wiersz; zwykłe znaczniki tekstowe składają tekst potomków. `arc`, `spiral`, `wave`
@@ -189,7 +201,7 @@ Diagnostyka `error[Exxxx]` wskazuje wiersz źródła i zawiera polską podpowied
 E0765 niedomknięty napis, E0382 użycie po przeniesieniu, E0384 ponowne przypisanie, E0499 druga
 wyłączna pożyczka, E0502 konflikt pożyczek, E0596 brak `mut`, E0425 nieznana nazwa, E0599 nieznana
 metoda, E0308 typ lub liczba argumentów. E0080: przekroczenie budżetu lub wynik nieskończony.
-Limity: 20 000 tokenów, 40 poziomów składni, 30 000 kroków na przebieg (lupa wykonuje drugi),
+Limity: 20 000 tokenów, 40 poziomów składni, 60 000 kroków na przebieg (lupa wykonuje drugi),
 60 000 znaków i kropek rastra na przebieg. Odrzucenie = diagnostyka i wcięty YAML zamiast sceny;
 puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/proba/proba.rs`.
 
@@ -449,6 +461,11 @@ uruchomieniem. Bez niej działa interpreter Ruby. W bwrap nie ma kompilacji.
 `ruby testy/wszystkie.rb` obejmuje testy EXE i porównanie rejestrów i danych
 z opcjonalnym `qemu-system-riscv64`; przy dostępnej bibliotece sprawdza oba silniki.
 Okno testowe przyjmuje `--size W,H`, `--drag X,Y:X,Y@SEKUNDY` i `--write TEKST@SEKUNDY`
-(końcówka `\n` wciska Enter). `--click` i `--drag` liczą punkty całego okna.
+(końcówka `\n` wciska Enter). `--click` i `--drag` liczą punkty całego okna. `--wheel X,Y:DX,DY@SEKUNDY`
+to 40 drobnych ruchów płytki. `--after 3,3.1,3.2` przy `--shot PLIK.png` zapisuje serię `PLIK-01.png` itd.,
+a `--trace PLIK` dopisuje wiersz JSON na klatkę: czas, drzewo i miejsca trafień do badania ciągłości ruchu.
+
+Skrypt serwera ma 150 ms razem z szyfrowaniem wysyłanych danych. Dłuższą historię dziel na porcje
+po dwa, trzy wpisy w osobnych `set_timeout` co około 90 ms, inaczej zajęty komputer jej nie wyśle.
 
 izbi

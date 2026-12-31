@@ -1,5 +1,6 @@
 KEEP = 343
-PAGE = 27
+CHUNK = 2
+LOADS = 7
 WAIT = 2800
 COOL = 18_000
 QUIET = 60_000
@@ -24,11 +25,16 @@ def folk
   @here.map { |c| {'device'=>c.device,'name'=>c.name} }.uniq { |r| r['device'] }
 end
 
-def page(before = nil)
+# Historia idzie po kilka kartek, każda porcja w osobnym przebiegu: długiego listu
+# zajęty komputer nie zdążyłby zaszyfrować w czasie jednego skryptu.
+def feed(client, op, before = nil, left = LOADS, extra = {})
   list = storage['log']
   list = list.select { |m| m['seq'] < before } if before
-  chunk = list.last(PAGE)
-  {'log'=>chunk,'more'=>list.size > chunk.size,'oldest'=>chunk.dig(0,'seq'),'folk'=>folk}
+  chunk = list.last(CHUNK)
+  more = list.size > chunk.size
+  left = more ? left-1 : 0
+  client.send_data(extra.merge('op'=>op,'log'=>chunk,'more'=>more,'left'=>left))
+  set_timeout(90) { feed(client,'older',chunk[0]['seq'],left) if @here.include?(client) } if left > 0
 end
 
 def push(who, text, bot = nil)
@@ -40,6 +46,18 @@ def push(who, text, bot = nil)
   broadcast('op'=>'say','msg'=>msg,'folk'=>folk)
   msg
 end
+
+# Gdy na podwórku cicho, sąsiedzi rozmawiają między sobą.
+IDLE = [
+  [0,'Czy ktoś widział moją poziomicę? To znaczy waszą.'],
+  [3,'Kocur zjadł pakiet i teraz ma dwa septety za dużo.'],
+  [1,'Przypominam: trzepak czynny od 10 do 15, liczone siódemkowo.'],
+  [2,'Zmierzyłem sznur. Ma 6 metrów i ani jednego więcej, bo więcej nie ma cyfr.'],
+  [3,'Z oficyny widać wszystko. Nic nie mówię, tylko szyfruję.'],
+  [0,'Oddałem drabinę. Pożyczyłem drabinę. To dwie różne sprawy.'],
+  [2,'Żarówka na klatce nadaje morsem. Odpisałem jej, żeby przestała.'],
+  [1,'Kto wywiesił bit zerowy? Proszę zdjąć, nic na nim nie widać.']
+]
 
 def seven(text)
   text.gsub(/\d+/) { |n| "#{n} (#{n.to_i.to_s(7)}₇)" }
@@ -84,7 +102,7 @@ def lines_for(bot, text)
   end
 end
 
-def speak(bot, text)
+def speak(bot, text = nil, line = nil)
   return if @pending || @here.empty?
   now = performance.now
   return if now - @cool[bot] < COOL
@@ -94,18 +112,18 @@ def speak(bot, text)
     @pending = false
     next if @here.empty?
     @cool[bot] = performance.now
-    push(NAMES[bot], lines_for(bot, text), bot)
+    push(NAMES[bot], line || lines_for(bot, text), bot)
     broadcast('op'=>'lean','bot'=>-1)
   end
 end
 
 on_open do |client|
   @here << client
-  client.send_data(page.merge('op'=>'hello','you'=>client.name))
-  broadcast('op'=>'folk','folk'=>folk)
+  feed(client,'hello',nil,LOADS,'you'=>client.name)
+  set_timeout(1) { broadcast('op'=>'folk','folk'=>folk) }
   unless storage['greeted'][client.device]
     storage['greeted'][client.device] = true
-    speak(1, "witam #{client.name}") unless @pending
+    speak(1,nil,"Dzień dobry, #{client.name}. Wycieraczka po lewej, sznur dla wszystkich.")
   end
 end
 
@@ -118,7 +136,7 @@ on_message do |client, data|
   next unless data.is_a?(Hash)
   case data['op']
   when 'older'
-    client.send_data(page(data['before'].to_i).merge('op'=>'older'))
+    feed(client,'older',data['before'].to_i)
   when 'say'
     text = data['text'].to_s.strip[0,140]
     next if text.empty?
@@ -136,6 +154,7 @@ set_interval(12_000) do
   next if performance.now - @last < QUIET
   @small += 1
   @last = performance.now
-  speak(@small % 4, 'cisza na podwórku')
+  bot,line = IDLE.sample
+  speak(bot,nil,line)
 end
 @last = performance.now

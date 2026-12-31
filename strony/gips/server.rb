@@ -1,7 +1,8 @@
 LIMIT_TEXT = 98
 LIMIT_NAME = 21
 KEEP = 343
-PAGE = 14
+CHUNK = 2
+LOADS = 7
 GAP = 7000
 SEED = [
   {'seq'=>1,'name'=>'Dyżurna','text'=>'Gips trzyma. Skrętka pękła w trzech miejscach.','ink'=>0,'device'=>'seed'},
@@ -26,12 +27,16 @@ def roster
   @here.map { |c| {'device'=>c.device,'name'=>c.name} }.uniq { |r| r['device'] }
 end
 
-def snapshot(before = nil)
+# Historia idzie po kilka podpisów, każda porcja w osobnym przebiegu: długiego listu
+# zajęty komputer nie zdążyłby zaszyfrować w czasie jednego skryptu.
+def feed(client, op, before = nil, left = LOADS, extra = {})
   list = storage['entries']
   list = list.select { |e| e['seq'] < before } if before
-  page = list.last(PAGE)
-  {'entries'=>page,'total'=>storage['entries'].size,'more'=>list.size > page.size,
-   'here'=>roster,'oldest'=>page.dig(0,'seq')}
+  page = list.last(CHUNK)
+  more = list.size > page.size
+  left = more ? left-1 : 0
+  client.send_data(extra.merge('op'=>op,'entries'=>page,'more'=>more,'left'=>left))
+  set_timeout(90) { feed(client,'older',page[0]['seq'],left) if @here.include?(client) } if left > 0
 end
 
 def tell_all(payload)
@@ -40,8 +45,8 @@ end
 
 on_open do |client|
   @here << client
-  client.send_data(snapshot.merge('op'=>'hello','you'=>client.name))
-  tell_all('op'=>'here')
+  feed(client,'hello',nil,LOADS,'you'=>client.name)
+  set_timeout(1) { tell_all('op'=>'here') }
 end
 
 on_close do |client|
@@ -53,8 +58,7 @@ on_message do |client, data|
   next unless data.is_a?(Hash)
   case data['op']
   when 'older'
-    before = data['before'].to_i
-    client.send_data(snapshot(before).merge('op'=>'older'))
+    feed(client,'older',data['before'].to_i)
   when 'sign'
     now = performance.now
     last = @pace[client.device]

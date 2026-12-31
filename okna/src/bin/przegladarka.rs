@@ -29,7 +29,10 @@ struct Options {
     device: Option<String>,
     url: Option<String>,
     shot: Option<String>,
-    after: f32,
+    /// Chwile zrzutów. Kilka chwil daje kolejne pliki `-1`, `-2`…
+    after: VecDeque<f32>,
+    shots: usize,
+    trace: Option<std::fs::File>,
     size: Option<Vec2>,
     script: VecDeque<(f32, Vec<Event>)>,
     inspector: bool,
@@ -43,12 +46,22 @@ fn button(pos: Pos2, pressed: bool) -> Vec<Event> {
     let modifiers = Modifiers::NONE;
     vec![Event::PointerMoved(pos), Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers }]
 }
+/// Dwa palce na płytce: małe kroki w punktach, bez wygładzania po stronie okna.
+fn fingers(delta: Vec2) -> Event {
+    Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta,
+        phase: TouchPhase::Move,
+        source: MouseWheelSource::Trackpad,
+        modifiers: Modifiers::NONE,
+    }
+}
 fn enter(pressed: bool) -> Event {
     Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }
 }
 impl Options {
     fn parse() -> Self {
-        let mut o = Self { after: 2., ..Default::default() };
+        let mut o = Self { after: [2.].into(), ..Default::default() };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             let mut next = || args.next().expect("brak argumentu");
@@ -57,7 +70,11 @@ impl Options {
                 "--url" => o.url = Some(next()),
                 "--type" => o.typing = Some(next()),
                 "--shot" => o.shot = Some(next()),
-                "--after" => o.after = next().parse().expect("oczekiwano sekund"),
+                "--after" => {
+                    o.after = next().split(',').map(|t| t.parse().expect("oczekiwano sekund")).collect();
+                    o.shots = if o.after.len() > 1 { 1 } else { 0 };
+                }
+                "--trace" => o.trace = std::fs::File::create(next()).ok(),
                 "--inspector" => o.inspector = true,
                 "--click" => {
                     let arg = next();
@@ -78,6 +95,15 @@ impl Options {
                     }
                     o.script.push_back((t + 0.6, button(b, false)));
                 }
+                "--wheel" => {
+                    let arg = next();
+                    let (path, t) = arg.split_once('@').expect("X,Y:DX,DY@SEKUNDY");
+                    let (at, by) = path.split_once(':').expect("X,Y:DX,DY");
+                    let (at, by, t) = (point(at), point(by).to_vec2(), t.parse::<f32>().unwrap());
+                    for i in 0..40 {
+                        o.script.push_back((t + i as f32 * 0.016, vec![Event::PointerMoved(at), fingers(by / 40.)]));
+                    }
+                }
                 "--write" => {
                     let arg = next();
                     let (text, t) = arg.rsplit_once('@').expect("TEKST@SEKUNDY");
@@ -90,7 +116,7 @@ impl Options {
                 "--size" => o.size = Some(point(&next()).to_vec2()),
                 _ => {
                     eprintln!(
-                        "przegladarka [--device ID] [--url URL] [--inspector] [--shot PLIK.png --after SEKUNDY] [--size W,H] [--click X,Y@SEKUNDY] [--drag X,Y:X,Y@SEKUNDY] [--write TEKST@SEKUNDY]"
+                        "przegladarka [--device ID] [--url URL] [--inspector] [--shot PLIK.png --after SEKUNDY,…] [--trace PLIK] [--size W,H] [--click X,Y@SEKUNDY] [--drag X,Y:X,Y@SEKUNDY] [--wheel X,Y:DX,DY@SEKUNDY] [--write TEKST@SEKUNDY]"
                     );
                     std::process::exit(2)
                 }
@@ -367,6 +393,7 @@ impl eframe::App for App {
         }
     }
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        let began = self.start.elapsed().as_secs_f32();
         let ctx = ui.ctx().clone();
         let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
         let hidden = minimized || ctx.input(|i| i.viewport().occluded == Some(true));
@@ -449,22 +476,51 @@ impl eframe::App for App {
         if let Some((t, _)) = self.opts.script.front() {
             ctx.request_repaint_after(Duration::from_secs_f32((t - elapsed).max(0.)));
         }
-        if self.opts.shot.is_some() && elapsed < self.opts.after {
-            ctx.request_repaint_after(Duration::from_secs_f32(self.opts.after - elapsed));
-        }
-        if elapsed >= self.opts.after
-            && let Some(path) = self.opts.shot.take()
+        if let Some(file) = &mut self.opts.trace
+            && let Some(tab) = self.tabs.get(&self.active)
         {
+            use std::io::Write;
+            let hits: Vec<_> = tab.page.hits.iter().map(|h| {
+                let c = h.frame.point(h.rect.center().to_vec2());
+                let size = h.rect.size() * h.frame.zoom;
+                json!([h.node, c.x, c.y, size.x, size.y, h.frame.angle])
+            }).collect();
+            let work = (self.start.elapsed().as_secs_f32() - began) * 1000.;
+            let _ = writeln!(file, "{}", json!({"t":elapsed,"ms":work,"root":tab.page.root,"hits":hits}));
+        }
+        if self.opts.shot.is_some()
+            && let Some(after) = self.opts.after.front()
+            && elapsed < *after
+        {
+            ctx.request_repaint_after(Duration::from_secs_f32(after - elapsed));
+        }
+        if let Some(shot) = &self.opts.shot
+            && self.opts.after.front().is_some_and(|after| elapsed >= *after)
+        {
+            self.opts.after.pop_front();
+            let last = self.opts.after.is_empty();
+            let mut path = shot.clone();
+            if self.opts.shots > 0 {
+                path = format!("{}-{:02}.png", shot.trim_end_matches(".png"), self.opts.shots);
+                self.opts.shots += 1;
+            }
             let done = ctx.clone();
             ctx.request_screenshot(move |img| {
                 if let Some(dir) = std::path::Path::new(&path).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
                 let file = std::fs::File::create(path).expect("nie można zapisać zrzutu");
-                let mut encoder = png::Encoder::new(file, img.width() as u32, img.height() as u32);
-                encoder.set_color(png::ColorType::Rgba);
-                encoder.write_header().unwrap().write_image_data(img.as_raw()).unwrap();
-                done.send_viewport_cmd(ViewportCommand::Close);
+                let write = move || {
+                    let mut encoder = png::Encoder::new(file, img.width() as u32, img.height() as u32);
+                    encoder.set_color(png::ColorType::Rgba);
+                    encoder.write_header().unwrap().write_image_data(img.as_raw()).unwrap();
+                };
+                if last {
+                    write();
+                    done.send_viewport_cmd(ViewportCommand::Close);
+                } else {
+                    std::thread::spawn(write);
+                }
             });
         }
     }
@@ -485,6 +541,8 @@ fn main() -> eframe::Result {
     let opts = Options::parse();
     let viewport = ViewportBuilder::default()
         .with_inner_size(opts.size.unwrap_or(vec2(1280., 800.)))
+        // Rozmiar podany wprost obowiązuje także na małym albo wirtualnym ekranie.
+        .with_clamp_size_to_monitor_size(opts.size.is_none())
         .with_min_inner_size([780., 520.])
         .with_decorations(false);
     eframe::run_native(

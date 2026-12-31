@@ -56,11 +56,12 @@ impl Program {
         let mut m = Machine {
             stage,
             vars: HashMap::from([("page".into(), El(root, true))]),
-            left: 30000,
+            left: 60000,
             seen: HashSet::new(),
             warnings: vec![],
         };
         m.body(&self.0)?;
+        if std::env::var_os("KROKI").is_some() { eprintln!("kroki {}", 60000 - m.left); }
         if !m.seen.contains(&id(&root["u"])) {
             m.warn(root)
         }
@@ -69,7 +70,7 @@ impl Program {
 }
 impl<'a> Machine<'a, '_> {
     fn step(&mut self) -> Result<()> {
-        self.left = self.left.checked_sub(1).ok_or("E0080: wyczerpano 30 000 kroków klatki")?;
+        self.left = self.left.checked_sub(1).ok_or("E0080: wyczerpano 60 000 kroków klatki")?;
         Ok(())
     }
     fn warn(&mut self, node: &Value) {

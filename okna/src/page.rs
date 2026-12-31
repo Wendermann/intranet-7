@@ -17,6 +17,10 @@ pub fn listener(node: &Value, u: u64, kind: &str) -> Option<u64> {
     }
     list(&node["c"]).iter().find(|c| find(c, u).is_some()).and_then(|c| listener(c, u, kind).or_else(own))
 }
+/// Komu dwa palce przesuwają rzecz wprost: nasłuchuje `pull`, a po drodze nikt nie chce `wheel`.
+fn sliding(root: &Value, u: u64) -> Option<u64> {
+    listener(root, u, "pull").filter(|_| listener(root, u, "wheel").is_none())
+}
 pub fn yaml(node: &Value) -> String {
     fn write(out: &mut String, node: &Value, prefix: &str) {
         if s(&node["tag"]) == "#text" {
@@ -59,7 +63,10 @@ pub struct Page {
     warned: HashSet<String>,
     last_size: Vec2,
     held: Option<Hit>,
-    wheel: (f32, f64),
+    wheel: (Vec2, f64),
+    /// Element przesuwany dwoma palcami i chwila ostatniego ruchu.
+    slide: Option<(u64, Frame2, f64)>,
+    pub hits: Vec<Hit>,
     dirty: bool,
 }
 fn image(ctx: &Context, v: &mut View, u: u64, data: &Value) {
@@ -104,6 +111,7 @@ impl Page {
         match s(&msg["t"]) {
             "dom" => {
                 self.root = msg["root"].clone();
+                self.view.answer();
                 let mut alive = HashSet::new();
                 let v = &mut self.view;
                 sync(ctx, v, &self.root, &mut alive);
@@ -189,23 +197,52 @@ impl Page {
             }
             ui.input(|i| {
                 v.mouse = i.pointer.interact_pos().unwrap_or(area.center());
-                if let Some(g) = v.grab.as_mut().filter(|g| g.held) {
-                    g.offset = g.frame.inverse(v.mouse) - g.frame.inverse(g.start);
+                if let Some(g) = &v.grab {
+                    let hand = g.frame.inverse(v.mouse) - g.frame.inverse(g.start);
+                    v.pulls.entry(g.node).or_default().hand = hand;
                 }
                 let delta = i.smooth_scroll_delta;
                 v.wheel += delta.y;
-                if self.program.is_none() || i.modifiers.shift {
+                if self.program.is_none() || (i.modifiers.shift && sliding(&self.root, v.hover).is_none()) {
                     v.pan -= delta
                 }
-                if response.dragged() && self.held.is_none() && v.grab.as_ref().is_none_or(|g| !g.held) {
+                if response.dragged() && self.held.is_none() && v.grab.is_none() {
                     v.pan -= i.pointer.delta()
                 }
             });
         } else if v.mouse == Pos2::ZERO {
             v.mouse = area.center()
         }
+        // Dwa palce i kółko to też ręka, jeśli element nasłuchuje `pull`, a nikt nie wziął `wheel`.
+        let now = ui.input(|i| i.time);
+        let scroll = if enabled { ui.input(|i| i.smooth_scroll_delta) } else { Vec2::ZERO };
+        if scroll != Vec2::ZERO {
+            if self.slide.is_none()
+                && let Some(node) = sliding(&self.root, v.hover)
+                && let Some(h) = self.hits.iter().rev().find(|h| h.node == node)
+            {
+                self.slide = Some((node, h.frame, now));
+            }
+            if let Some((node, frame, last)) = &mut self.slide {
+                *last = now;
+                v.pulls.entry(*node).or_default().hand += frame.inverse(frame.origin + scroll);
+            }
+        }
+        if let Some((node, _, last)) = self.slide {
+            let pull = v.pulls.entry(node).or_default();
+            let over = now - last > 0.12;
+            // Kolejna porcja dopiero po odpowiedzi na poprzednią: `sent` jest zawsze jedną porcją.
+            if pull.sent == Vec2::ZERO && (over || (pull.hand != Vec2::ZERO && now - self.wheel.1 > 0.06)) {
+                event(node, "pull", json!({"dx":pull.hand.x,"dy":pull.hand.y,"held":!over}));
+                v.commit(node, Vec2::ZERO);
+                self.wheel.1 = now;
+                if over {
+                    self.slide = None;
+                }
+            }
+            ui.ctx().request_repaint();
+        }
         let mut hit = None;
-        let mut scene_hit = vec![];
         let mut lens = None;
         for pass in 0..2 {
             let mut scene = crate::scene::Scene::new(ui.painter().clone(), area, v, lens);
@@ -227,7 +264,9 @@ impl Page {
             scene.finish();
             if enabled && lens.is_none_or(|(r, _)| r.contains(v.mouse)) {
                 hit = scene.hits.iter().rev().find(|h| h.contains(v.mouse)).copied();
-                scene_hit = std::mem::take(&mut scene.hits);
+            }
+            if lens.is_none_or(|(r, _)| r.contains(v.mouse)) {
+                self.hits = std::mem::take(&mut scene.hits);
             }
             if pass == 1 {
                 ui.painter().rect_stroke(
@@ -249,8 +288,9 @@ impl Page {
         let listens = |u, kind: &str| {
             find(&self.root, u).is_some_and(|node| list(&node["on"]).iter().any(|x| s(x) == kind))
         };
+        let mouse = v.mouse;
         let coords = |h: Hit| {
-            let xy = h.local(v.mouse);
+            let xy = h.local(mouse);
             json!({"x":xy.x.floor(),"y":xy.y.floor()})
         };
         if v.hover != hovered {
@@ -275,14 +315,18 @@ impl Page {
                 self.held = hit
             }
         }
-        if let Some(grab) = &mut v.grab
-            && grab.held
-        {
+        if let Some((node, frame)) = v.grab.as_ref().map(|g| (g.node, g.frame)) {
             ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
             if !ui.input(|i| i.pointer.primary_down()) {
-                grab.held = false;
-                if grab.offset.length() > 3. {
-                    event(grab.node, "pull", json!({"dx":grab.offset.x,"dy":grab.offset.y}));
+                v.grab = None;
+                let pull = v.pulls.entry(node).or_default();
+                if pull.hand.length() > 3. {
+                    let speed = frame.inverse(frame.origin + ui.input(|i| i.pointer.velocity()));
+                    let hand = pull.hand;
+                    event(node, "pull", json!({"dx":hand.x,"dy":hand.y,"vx":speed.x,"vy":speed.y}));
+                    v.commit(node, speed);
+                } else {
+                    pull.ease += std::mem::take(&mut pull.hand);
                 }
                 ui.ctx().request_repaint();
             }
@@ -294,21 +338,20 @@ impl Page {
             }
             if ui.input(|i| i.pointer.primary_pressed()) {
                 // Układ chwytu to układ samego elementu, także gdy mysz trafiła w potomka.
-                let owner = scene_hit.iter().rev().find(|x| x.node == node).copied().unwrap_or(h);
-                v.grab = Some(Grab { node, frame: owner.frame, start: v.mouse, offset: Vec2::ZERO, held: true });
+                let owner = self.hits.iter().rev().find(|x| x.node == node).copied().unwrap_or(h);
+                v.grab = Some(Grab { node, frame: owner.frame, start: v.mouse });
             }
         }
-        // Kółko najwyżej co 60 ms, z sumą obrotu od poprzedniego zdarzenia.
-        if enabled && !ui.input(|i| i.modifiers.shift) {
-            self.wheel.0 += ui.input(|i| i.smooth_scroll_delta.y);
+        // Zdarzenie `wheel` najwyżej co 60 ms, z sumą obrotu od poprzedniego.
+        if self.slide.is_none() && !ui.input(|i| i.modifiers.shift) {
+            self.wheel.0 += scroll;
         }
-        let now = ui.input(|i| i.time);
-        if self.wheel.0 != 0. && now - self.wheel.1 > 0.06 {
+        if self.wheel.0 != Vec2::ZERO && now - self.wheel.1 > 0.06 {
             if let Some(node) = listener(&self.root, hovered, "wheel") {
-                event(node, "wheel", json!({"dy":self.wheel.0}));
+                event(node, "wheel", json!({"dx":self.wheel.0.x,"dy":self.wheel.0.y}));
             }
-            self.wheel = (0., now);
-        } else if self.wheel.0 != 0. {
+            self.wheel = (Vec2::ZERO, now);
+        } else if self.wheel.0 != Vec2::ZERO {
             ui.ctx().request_repaint();
         }
         if let Some(h) = self.held {

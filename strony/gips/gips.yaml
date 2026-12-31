@@ -4,25 +4,27 @@ tag: body
 tag: section
 id: cast
 turn: 0
----
-tag: section
-id: desk
-children:
-  - {tag: input, id: note, placeholder: Napisz na gipsie, maxlength: 98}
-  - {tag: input, id: sign, placeholder: Podpis, maxlength: 21}
-  - {tag: p, id: blow, text: Podpisz i dmuchnij, on_click: blow}
-  - {tag: p, id: ink0, text: granat, on_click: "pick(0)"}
-  - {tag: p, id: ink1, text: bordo, on_click: "pick(1)"}
-  - {tag: p, id: ink2, text: butelka, on_click: "pick(2)"}
-  - {tag: p, id: ink3, text: sadza, on_click: "pick(3)"}
-  - {tag: p, id: hint, text: Obróć gips, żeby zobaczyć starsze podpisy}
+older: 0
+newer: 0
 ---
 tag: section
 id: chart
 children:
-  - {tag: h2, text: Karta przy łóżku}
-  - {tag: p, id: patient, text: 'Pacjent: Siódemka'}
-  - {tag: p, id: break, text: 'Skrętka pęknięta'}
-  - {tag: p, id: tally, text: Podpisów jeszcze nie zliczono}
+  - {tag: h2, text: Karta choroby}
+  - {tag: p, text: 'Pacjent: router, lat 10₇'}
+  - {tag: p, text: 'Skrętka pęknięta w trzech miejscach'}
+  - {tag: p, id: tally, text: Podpisy się liczą}
   - {tag: p, id: bedside, text: Przy łóżku cisza}
-  - {tag: small, id: notice, text: Marker schnie siedem sekund}
+---
+tag: section
+id: desk
+children:
+  - {tag: p, id: hint, text: 'Pociągnij gips w dół, a spod spodu wyjadą starsze podpisy.', on_click: home}
+  - {tag: p, id: ink0, text: granat, on_click: pick(0)}
+  - {tag: p, id: ink1, text: bordo, on_click: pick(1)}
+  - {tag: p, id: ink2, text: butelka, on_click: pick(2)}
+  - {tag: p, id: ink3, text: sadza, on_click: pick(3)}
+  - {tag: input, id: note, placeholder: Tu pisz. Tekst od razu widać na gipsie.}
+  - {tag: input, id: sign, placeholder: Podpis}
+  - {tag: p, id: blow, text: Podpisz, on_click: blow}
+  - {tag: small, id: notice, text: Marker schnie 10₇ sekund}
