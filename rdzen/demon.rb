@@ -31,16 +31,30 @@ class Daemon
     end
     buf = @buffers[io]
     buf << io.read_nonblock(65536)
-    while (i = buf.index("\n"))
+    take_lines(io)
+  rescue IO::WaitReadable
+    take_lines(io)
+  rescue EOFError, SystemCallError, JSON::ParserError
+    disconnect(io)
+  end
+  # Nie opróżniaj całego bufora naraz: przy przeciąganiu kolejka zdarzeń
+  # zatrzymywała zegar i historia czatu spóźniała się o kilka sekund.
+  def take_lines(io)
+    buf = @buffers[io]
+    return unless buf
+    n = 0
+    while n < 8 && (i = buf.index("\n"))
       line = buf.slice!(0,i+1).force_encoding('UTF-8')
+      n += 1
       next unless line.start_with?('--- ') && line.valid_encoding?
       msg = JSON.parse(line.delete_prefix('--- '),symbolize_names: true)
       @clients[io].handle(msg) if msg.is_a?(Hash)
     end
-  rescue IO::WaitReadable
-    nil
   rescue EOFError, SystemCallError, JSON::ParserError
     disconnect(io)
+  end
+  def pending_lines?
+    @buffers.any? { |_,buf| buf.include?("\n") }
   end
   def write(io)
     buf = @clients[io]&.out
@@ -63,8 +77,10 @@ class Daemon
         delay = [delay,(clock.queue.first[0]-clock.now)/(1000*clock.speed)].min
       end
       delay = [delay,@finish-now].min if @finish
+      delay = 0 if pending_lines?
       readers,ready = IO.select([@server]+@clients.keys,writers,nil,[delay,0].max)
       readers&.each { |io| read(io) }
+      @clients.each_key { |io| take_lines(io) }
       ready&.each { |io| write(io) }
     end
   ensure

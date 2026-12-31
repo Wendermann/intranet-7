@@ -102,6 +102,9 @@ class Stream
   RETRY = 450
   # Na żywo serwer rozkłada treść strony na około 0,7 s, żeby było widać, jak dopływa.
   LOAD = 700.0
+  BULK = 2400.0
+  CHUNK = 16384
+  PART = 16384
   def initialize(tab,core,page,source)
     @tab,@core,@page,@source = tab,core,page,source
     @id = core.next_id
@@ -150,8 +153,8 @@ class Stream
     write(:down,{'meta'=>@page[:title]})
     write(:down,{'style'=>sources[:rust]})
     @page.fetch(:programs,{}).each do |name,bytes|
-      0.step([bytes.size-1,0].max,288) do |offset|
-        chunk = bytes.byteslice(offset,288)
+      0.step([bytes.size-1,0].max,CHUNK) do |offset|
+        chunk = bytes.byteslice(offset,CHUNK)
         write(:down,{'program'=>name,'offset'=>offset,'last'=>offset+chunk.size == bytes.size,
                      'base64'=>[chunk].pack('m0')})
       end
@@ -166,7 +169,10 @@ class Stream
     @page[:scripts].each { |code| write(:down,{'script'=>code}) }
     write(:down,{'load'=>true})
     @last_part = @channels[:down][:seq]
-    @pace = (LOAD/@last_part).clamp(3,40)
+    bytes = @page.fetch(:programs,{}).sum { |_,data| data.bytesize }
+    bytes += sources[:yaml].bytesize + sources[:rust].bytesize + @page[:scripts].sum(&:bytesize)
+    span = bytes <= 16_384 ? LOAD : [LOAD+(bytes-16_384)*(BULK-LOAD)/(200*1024), BULK].min
+    @pace = (span/[@last_part,1].max).clamp(0.4, bytes <= 16_384 ? 40 : 18)
     @loading = false
     pump(:down)
     @key = @page[:origin]
@@ -234,9 +240,9 @@ class Stream
     ch = @channels[dir]
     data = YAML.safe_dump(yaml_value(value)).b
     data << "...\n" unless data.end_with?("\n...\n")
-    0.step(data.bytesize-1,512) do |i|
+    0.step(data.bytesize-1,PART) do |i|
       seq = ch[:seq] += 1
-      part = data.byteslice(i,512)
+      part = data.byteslice(i,PART)
       ch[:pending] << [seq,[Crypto.encrypt(part),Crypto.sha(part)]]
     end
     pump(dir)

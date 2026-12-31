@@ -15,6 +15,19 @@ class PodstawyTest < Minitest::Test
     assert_equal 'abc',Crypto.decrypt(Crypto.encrypt('abc'))
     assert_equal bytes,Crypto.decrypt(Crypto.encrypt(bytes))
     assert_equal [0,1,2,3],(0..100).map { |n| Crypto.sha(n.to_s) }.uniq.sort
+    assert_equal 2,Crypto.sha('')
+    assert_equal 2,Crypto.sha('abc')
+    assert_equal 3,Crypto.sha('izbi')
+    assert_equal 3,Crypto.sha(['aff08813c4e4323a19c2a8c7f629a85143963b70'].pack('H*'))
+    rng = Random.new(11)
+    40.times do
+      sample = rng.bytes(rng.rand(0..900))
+      copy = sample.dup
+      digest = Crypto.sha(sample)
+      sample.replace(rng.bytes(8))
+      assert_equal digest,Crypto.sha(copy)
+      assert_equal copy,Crypto.decrypt(Crypto.encrypt(copy))
+    end
     cert = Crypto.cert('izbi')
     assert Crypto.valid?(cert,'izbi')
     refute Crypto.valid?(cert.merge(signature: cert[:signature]^1),'izbi')
@@ -62,7 +75,7 @@ class SymulacjaTest < Minitest::Test
     @clock.mode = 'sim'
     view = open_page
     docs = messages.select { |m| m[:t] == 'doc' && m[:head].include?('program: glos.exe') }
-    assert_operator docs.size,:>,1
+    assert_operator docs.size,:>=,1
     assert @net.pdus.values.any? { |p| p[:plain].include?('program: glos.exe') }
     view.command(t: 'event',node: view.document.get_element_by_id('stuk').uid,type: 'click')
     assert_equal 'EXE · MIDI 60',view.document.query_selector('small').text_content
@@ -283,3 +296,4 @@ require_relative 'preambula'
 require_relative 'glos'
 require_relative 'exe'
 require_relative 'qemu'
+require_relative 'obciazenie'

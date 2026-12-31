@@ -52,8 +52,20 @@ class GniazdoTest < Minitest::Test
           msg = wait_for('console') { |m| m[:level] == 'error' }
           assert_includes msg[:text],'Niedozwolona operacja procesu'
         end
-        out,errors,code = Open3.capture3(env,RbConfig.ruby,'bin/strumien','> proba me izbi','--sekundy','1',chdir: dir)
-        assert code.success?,errors
+        stdin2,stdout2,err2,stream = Open3.popen3(env,RbConfig.ruby,'bin/strumien','> proba me izbi','--sekundy','8',chdir: dir)
+        out = +''
+        begin
+          Timeout.timeout(8) do
+            until out.include?('Stuknij')
+              chunk = stdout2.readpartial(4096)
+              out << chunk
+            end
+          end
+        ensure
+          Process.kill('TERM',stream.pid) if stream.alive?
+          stream.join(2)
+          [stdin2,stdout2,err2].each(&:close)
+        end
         assert_includes out,'Stuknij'
         @sock.close
         assert process.join(5),'Rdzeń nie zakończył się po rozłączeniu'

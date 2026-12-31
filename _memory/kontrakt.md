@@ -269,12 +269,14 @@ puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/prob
   `dom` może już zawierać część strony, kolejne wersje nadal najwyżej 15/s.
   `sources.yaml` rekonstruuje odebrane drzewo statyczne, nie zachowuje formatowania pliku.
   Zewnętrzny format gniazda `--- {json}` bez zmian.
-- Fragment DANE do 512 bajtów, numer i SHA-2 jawnego fragmentu w nagłówku.
+- Fragment DANE do 16384 bajtów, numer i SHA-2 jawnego fragmentu w nagłówku.
   RSA-3 pakuje 4 bloki 3-bitowe na bajt wejściowy, z dopełnieniem ostatniej połówki bajtu.
   Niezgodna suma lub wadliwy blok: odrzucenie bez ACK i retransmisja. Kolizje są możliwe.
   Okno 4 w każdą stronę. `TETNO` co 2 s, brak pakietów
   przez ponad 8 s daje `dried`. RSA-3 i skrót 2-bitowy są żartem, nie zabezpieczeniem.
-  Na żywo treść strony dopływa przez około 0,7 s (`Stream::LOAD`); w trybie `sim` bez tej zwłoki.
+  Na żywo treść zwykłej strony dopływa przez około 0,7 s (`Stream::LOAD`).
+  Przy dużym `.exe` tempo zależy od rozmiaru, najwyżej około 3 s na 200 KB (`Stream::BULK`).
+  W trybie `sim` bez tej zwłoki; kawałki są na tyle duże, że pakiety da się przejść ręcznie.
 
 ## Format usługi
 W `strony/NAZWA/site.yaml` umieść mapę z listą `pages`. Przykład:
@@ -401,7 +403,7 @@ Po skryptach z manifestu `document` wysyła `load`, które dociera także do `wi
 `programs` to opcjonalna lista plików względem katalogu usługi, osobna dla każdej
 strony. Przed pierwszym węzłem serwer wysyła każdy plik po kolei: dokumenty YAML
 `{program: glos.exe, offset: 0, last: false, base64: …}`. `offset` liczy bajty
-od początku pliku, najwyżej 288 bajtów na dokument przed Base64, `last` kończy plik.
+od początku pliku, najwyżej 16384 bajtów na dokument przed Base64, `last` kończy plik.
 Nazwa i pozycja są na początku `doc.head` inspektora i w `plain` PDU DANE.
 Instancja korzysta wyłącznie z kompletnych plików odebranych przez to okno.
 

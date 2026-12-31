@@ -38,23 +38,35 @@ module Crypto
   IV = [2,3,5,7,11,13,17,19].map { |p| root(p, 2) }
   K = [2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53].map { |p| root(p, 3) }
   def rot(x) = ((x << 1) | (x >> 1)) & 3
+  # Ten sam 2-bitowy SHA: słowa po 2 bity, te same rundy. Klucz memo jest zamrożoną kopią.
+  SHA_MEMO = {}
   def sha(text)
-    bits = text.unpack1('B*') + '1'
-    bits << '0' * ((-bits.size - 16) % 32) << format('%016b', text.bytesize * 8 & 65535)
-    state = IV
-    bits.scan(/.{32}/).each do |block|
-      a,b,c,d,e,f,g,h = state
-      block.scan(/../).each_with_index do |word,i|
+    key = text.to_s
+    key = -key unless key.frozen?
+    hit = SHA_MEMO[key]
+    return hit if hit
+    data = key.b
+    n = data.bytesize
+    data += "\x80".b
+    data << 0 while (data.bytesize * 8 + 16) % 32 != 0
+    data << (((n * 8) >> 8) & 255) << ((n * 8) & 255)
+    s0,s1,s2,s3,s4,s5,s6,s7 = IV
+    data.unpack('N*').each do |block|
+      a,b,c,d,e,f,g,h = s0,s1,s2,s3,s4,s5,s6,s7
+      i = 0
+      while i < 16
+        word = (block >> (30 - 2 * i)) & 3
         ch = (e & f) ^ (~e & g)
         maj = (a & b) ^ (b & c) ^ (c & a)
-        s1 = rot(e) ^ e ^ (e >> 1)
-        s0 = rot(a) ^ a ^ ((a << 1) & 3)
-        t = h + s1 + ch + K[i] + word.to_i(2)
-        a,b,c,d,e,f,g,h = (t+s0+maj)&3,a,b,c,(d+t)&3,e,f,g
+        t = h + (rot(e) ^ e ^ (e >> 1)) + ch + K[i] + word
+        a,b,c,d,e,f,g,h = (t + (rot(a) ^ a ^ ((a << 1) & 3)) + maj) & 3, a, b, c, (d + t) & 3, e, f, g
+        i += 1
       end
-      state = state.zip([a,b,c,d,e,f,g,h]).map { |x,y| (x+y)&3 }
+      s0,s1,s2,s3,s4,s5,s6,s7 = (s0+a)&3,(s1+b)&3,(s2+c)&3,(s3+d)&3,(s4+e)&3,(s5+f)&3,(s6+g)&3,(s7+h)&3
     end
-    state.reduce(:^)
+    value = s0 ^ s1 ^ s2 ^ s3 ^ s4 ^ s5 ^ s6 ^ s7
+    SHA_MEMO.clear if SHA_MEMO.size >= 512
+    SHA_MEMO[key] = value
   end
 
   def cert(subject)
