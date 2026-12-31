@@ -1,0 +1,23 @@
+---
+tag: body
+---
+tag: section
+id: drawer
+open: 0
+children:
+  - {tag: p, id: pull, text: ciągnij}
+  - {tag: p, id: f1, text: septety}
+  - {tag: p, id: f2, text: RSA-3}
+  - {tag: p, id: f3, text: preambuły}
+---
+tag: p
+id: label
+text: "';DROP TABLE septety;--"
+---
+tag: p
+id: stamp
+text: ZOSTAŁO
+---
+tag: p
+id: hint
+text: Wysuń szufladę w dół. Teczki stoją.

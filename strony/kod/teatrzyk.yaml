@@ -1,0 +1,26 @@
+---
+tag: body
+---
+tag: section
+id: cord
+bow: 0
+children:
+  - {tag: p, id: knot, text: pociągnij}
+---
+tag: p
+id: sign
+text: '<script>'
+---
+tag: p
+id: plaque
+text: alert(7)
+show: 0
+---
+tag: p
+id: line
+text: Sznurek rusza ludkiem, nie oknem
+---
+tag: p
+id: punch
+text: Dawny świat krzyczał. Tu listek spada.
+show: 0

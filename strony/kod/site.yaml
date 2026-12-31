@@ -1,0 +1,53 @@
+name: Kod, który nic nie robi
+description: Adresy wyglądają jak rozkazy, a są tylko nazwami. Nic się tu nie wykonuje.
+pages:
+  - word: '#{exit!}'
+    title: Wyłącznik bez skutku
+    description: Żeliwna szafa z dźwignią. Ciągniesz w dół, a tętno septetu i tak zostaje.
+    ring: true
+    file: wylacznik.yaml
+    preamble: wylacznik-intro.yaml
+    preamble_style: wylacznik-intro.rs
+    preamble_until: load
+    scripts: [wylacznik.rb]
+    styles: [wylacznik.rs]
+  - word: '<script>alert(7)</script>'
+    title: Znacznik z teatrzyku
+    description: Papierowy ludek na sznurku. Otwiera usta, a okno alertu nie przychodzi.
+    ring: true
+    file: teatrzyk.yaml
+    preamble: teatrzyk-intro.yaml
+    preamble_style: teatrzyk-intro.rs
+    preamble_until: load
+    scripts: [teatrzyk.rb]
+    styles: [teatrzyk.rs]
+  - word: "';DROP\u00A0TABLE\u00A0septety;--"
+    title: Szuflada septetów
+    description: Oliwkowa kartoteka. Twarda spacja skleiła DROP z TABLE, teczki stoją.
+    ring: true
+    file: szuflada.yaml
+    preamble: szuflada-intro.yaml
+    preamble_style: szuflada-intro.rs
+    preamble_until: load
+    scripts: [szuflada.rb]
+    styles: [szuflada.rs]
+  - word: "septet\u00A07"
+    title: Bliźniak twardy
+    description: Zecerski wierszownik z góry. Między słowami siedzi wąski nit U+00A0.
+    ring: true
+    file: twardy.yaml
+    preamble: twardy-intro.yaml
+    preamble_style: twardy-intro.rs
+    preamble_until: load
+    scripts: [blizniak.rb]
+    styles: [twardy.rs]
+  - word: "septet\u20037"
+    title: Bliźniak długi
+    description: Rama introligatora z boku. Między składkami zieje długa szpara U+2003.
+    ring: true
+    file: dlugi.yaml
+    preamble: dlugi-intro.yaml
+    preamble_style: dlugi-intro.rs
+    preamble_until: load
+    scripts: [blizniak.rb]
+    styles: [dlugi.rs]

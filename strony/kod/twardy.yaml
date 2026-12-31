@@ -1,0 +1,30 @@
+---
+tag: body
+---
+tag: section
+id: slug
+out: 0
+children:
+  - {tag: p, id: rivet, text: nit}
+---
+tag: p
+id: left
+text: septet
+---
+tag: p
+id: right
+text: '7'
+---
+tag: p
+id: mark
+kind: nbsp
+show: 0
+text: U+00A0 twarda spacja
+---
+tag: p
+id: hint
+text: Wysuń nit w prawo. Szczelina zostaje twarda.
+---
+tag: p
+id: twin
+text: 'Drugi wiersz: septet⟨U+2003⟩7'

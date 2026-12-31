@@ -1,0 +1,25 @@
+---
+tag: body
+---
+tag: section
+id: lever
+down: 0
+tries: 0
+children:
+  - {tag: p, id: grip, text: WYŁ}
+---
+tag: p
+id: plate
+text: '#{exit!}'
+---
+tag: p
+id: pulse
+text: 'Tętno septetu: 7'
+---
+tag: p
+id: tally
+text: 'Prób wyłączenia: 0'
+---
+tag: p
+id: hint
+text: Pociągnij mosiężną dźwignię w dół

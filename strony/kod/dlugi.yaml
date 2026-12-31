@@ -1,0 +1,30 @@
+---
+tag: body
+---
+tag: section
+id: slug
+out: 0
+children:
+  - {tag: p, id: cord, text: sznur}
+---
+tag: p
+id: left
+text: septet
+---
+tag: p
+id: right
+text: '7'
+---
+tag: p
+id: mark
+kind: em
+show: 0
+text: U+2003 długa spacja
+---
+tag: p
+id: hint
+text: Pociągnij składkę w górę. Szpara zostaje długa.
+---
+tag: p
+id: twin
+text: 'Drugi wiersz: septet⟨U+00A0⟩7'
