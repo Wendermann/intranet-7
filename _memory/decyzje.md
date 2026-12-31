@@ -89,6 +89,8 @@ Projekt-żart: intranet, w którym Ruby zastępuje JS, YAML zastępuje HTML, a (
 - Claude Code jest wyłącznie orkiestratorem: wyznacza cele i odbiera wyniki, nie pisze kodu.
 - Wykonawcą jest **Cursor CLI** (`cursor-agent`), jedno zadanie naraz, model dobierany do zadania.
 - Oszczędzać tokeny, ale nie bać się modeli frontier.
+- **Trudniejsze podstrony** robi od nowa subagent Claude Code na **Opusie** (najpierw gips i podwórko). Cursor z Grokiem
+  zostaje przy rdzeniu i prostszych rzeczach; obaj nie zmieniają tych samych plików.
 - Gdy w Cursorze skończy się limit na modele innych firm (Claude, GPT itd.), wykonawcą zostaje **Grok 4.7 xhigh**.
 - Rdzeń (wykonuje Ruby ze stron) ma działać w piaskownicy bwrap, gdy jest dostępna: bez sieci, bez katalogu
   domowego, zapis tylko do `dane/`. `dane/` jest poza gitem.
