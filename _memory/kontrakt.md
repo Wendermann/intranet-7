@@ -28,13 +28,25 @@ Podział: `rdzen/` + `strony/` + `dzwiek/` + `testy/` to Ruby. `okna/` to Rust. 
   `first`, `hard`, `replaced` pokazują nową z serwera (`root`, `source` i `token` w komplecie).
   `same` aktualizuje tylko inspektor, bez wymiany drzewa czy restartu animacji.
   `removed` lub `invalid` kasuje widok. Błąd połączenia ma pierwszeństwo przed preambułą.
+- `patch` `{tab,rev,changes:[[uid,{klucz:wartość}],…]}` przekazuje atrybuty zmienione
+  przez `node.patch(x: 1.2, z: 7)` bez limitu pełnych drzew. Dla każdej pary węzła i klucza
+  trafia ostatnia wartość z danego cyklu. Okno przyjmuje tylko zmiany do bieżącej rewizji
+  `dom`. Ukryta karta po powrocie dostaje pełne drzewo, jeśli zmieniły się atrybuty.
+  Klucze `id class value href pixels palette w h` i `on_*` korzystają ze zwykłego ustawiania.
+- `pointer_lock` `{tab,node:uid|null}` włącza lub zwalnia przechwytywanie myszy w aktywnej karcie.
 - `style` `{tab,source}` – źródło mini-Rusta (pusty tekst = brak stylu)
 - `frame` `{tab,node,w,h,px,palette}` – klatka dla `video`/`canvas`/`img`; `palette` = 7 napisów `#rrggbb`
-- `notes` `{tab,node,t0,notes:[[start_s,dlugosc_s,instrument,midi,glosnosc0_1],…],title}` – `t0` = czas taktu w s od
-  początku utworu. Klient przy pierwszym takcie ustala `teraz + 1.5 s = t0`; gdy takt się spóźni, przesuwa bazę.
+- `notes` `{tab,node,t0,notes:[[start_s,dlugosc_s,instrument,midi,glosnosc0_1],…],title,hall?}` – `t0` = czas taktu w s od
+  początku utworu. Klient dla każdego węzła osobno przy pierwszym takcie ustala `teraz + 1.5 s = t0`.
+  Gdy takt się spóźni, przesuwa bazę. Puste `node.notes(1.5, [])` ustala początek utworu na teraz.
+  Po głośności można podać kolejno czas narastania w sekundach, głośność końcową i jasność barwy
+  (obie 0–1). `null` zachowuje wartość domyślną. `hall` ustawia pogłos sali od 0 do 1.
   `t0:null` (`node.notes(nil, notes)`) gra od razu, bez zmiany bazy partytury. Głośnik na karcie
   wycisza tylko tę kartę. Po błędzie wyjścia okno ponawia próbę przy następnej nucie.
-- `audio_stop` `{tab}`; `sim` `{playing:bool}` (symulacja zatrzymana = dźwięk też stoi)
+- `mix` `{tab,node,gains}` zmienia głośność grających i przyszłych nut węzła. Mnożnik `"*"`
+  i mnożnik instrumentu (każdy 0–4, domyślnie 1) mnożą się przez siebie.
+- `audio_stop` `{tab}` zatrzymuje nuty i kasuje zegary partytur oraz ich historię. Ustawienia
+  miksu zostają do zmiany strony lub zamknięcia karty. `sim` `{playing:bool}` wstrzymuje i wznawia dźwięk wraz z symulacją.
 - `console` `{tab,level,text}`; level = `log|info|warn|error|input|result`
 - `ask` `{tab,id,kind,…}`: `kind:"name"` `{word,address,from,current}` (`from` = nazwa urządzenia proponującego,
   `current` = dotychczas zaakceptowany adres dla słowa lub null),
@@ -159,10 +171,13 @@ jest osobnym przykładem, nie wywołuj wszystkich na jednym elemencie.
 | `stage.tie("sun","moon",1,ink);` | Nić między punktami wystawienia dwóch oryginałów z id w DOM, również w różnych grupach. Po rysowaniu, brak końca = pomiń. |
 | `stage.group(300,250,t,1.2) { ... }` | Przenieś początek, obróć o t i powiększ 1,2 razy. Grupy można zagnieżdżać. |
 | `stage.orbit(120,t) { ... }` | Przesuń początek po okręgu: promień, kąt. Nie obraca eksponatów. |
+| `stage.crop(300,200,160,90) { ... }` | Wycięcie: środek, szerokość, wysokość. Rysunek i trafienia z bloku nie wychodzą poza prostokąt (przy obróconej grupie: jego obrys). |
 | `stage.depth(-0.5) { ... }` | Paralaksa od myszy i przesuwania płaszczyzny; 0 neutralne, ujemne dla tła. |
 | `stage.lens(200,150,60,2);` | Kwadratowa lupa: środek, połowa boku, powiększenie 1–6. Ostatnia wygrywa; działa także trafianie. |
 | `stage.note("Północ",70,50,16,ink);` | Napis bez DOM, środek x,y, wielkość pisma, tusz. |
 | `stage.place(el,70,50,16,ink);` | Wystaw element na środku x,y. Rozpoznaje instrumenty DOM poniżej. |
+| `stage.globe(el,300,250,200,0.6,0,ink);` | `canvas`, `video` lub `img` w szklanej kuli: środek, promień, wypukłość 0–1, skręt środka w radianach (wir), tusz mnożący barwy i krycie. |
+| `stage.drape(el,300,250,320,180,3,t,ink);` | To samo na wiszącej tkaninie: środek, szerokość, wysokość, głębokość fałd, faza falowania, tusz. |
 | `let dy = stage.read(el,20,40,18,580,ink);` | Składaj od lewego górnego x,y, pismo 18, długość wiersza 580, zwraca zajętą wysokość. |
 | `let h = stage.measure(&el,18,580);` | Wysokość tekstu przy danym piśmie i szerokości, bez rysowania. |
 | `let dy = stage.write(el,20,40,18,580,ink);` | Pole tekstowe bez ramki, od lewego górnego x,y; zwraca wysokość. |
@@ -180,7 +195,15 @@ lub użyj Shift i kółka; bez programu wystarczy samo kółko. `let t = stage.t
 liczbę (brak lub niepoprawna = 0). `el.glide("turn")` dogania wartość atrybutu, `el.rise(0.4)` rośnie
 od 0 do 1 przez tyle sekund od pojawienia się, `el.held()` czy element jest trzymany, `el.pull_x()`
 i `el.pull_y()` to przesunięcie chwytu w układzie elementu. Animacja: `stage.group(200,100,sin(t)*0.1,1) { stage.place(el,0,0,18,ink); }`.
-Przeciąganie elementu z nasłuchem `pull` nie przesuwa płaszczyzny.
+Przeciąganie elementu z nasłuchem `pull` nie przesuwa płaszczyzny. Scena skomponowana na całe okno
+powinna mieć na `body` atrybut `pan: none`: przeciągnięcie obok uchwytu nie odsunie jej wtedy na bok.
+Element z atrybutem `pointer: none` (razem z dziećmi) nie łapie wskaźnika: chwyta to, co leży pod nim.
+
+`el.loud("flet", 0)` zwraca głośność zapisaną w partyturze z uwzględnieniem wybrzmiewania,
+przed miksem. `el.pitch("flet", 0)` podaje wysokość MIDI ostatniej rozpoczętej nuty,
+najwyższą w akordzie, a przed pierwszą nutą 0. Drugi argument to czas w sekundach wstecz.
+Ujemna wartość sięga do nut, które już dotarły i dopiero zabrzmią. Element bez własnej
+partii danego instrumentu korzysta z partii innego elementu na tej samej karcie.
 
 `glide` i puszczony `pull` jadą tą samą sprężyną krytycznie tłumioną. Rysuj `el.glide("at")+el.pull_x()`,
 a stronie każ dodać `dx` do `at`: suma jest ciągła przy puszczeniu, odpowiedzi i ponownym chwycie.
@@ -204,6 +227,35 @@ metoda, E0308 typ lub liczba argumentów. E0080: przekroczenie budżetu lub wyni
 Limity: 20 000 tokenów, 40 poziomów składni, 60 000 kroków na przebieg (lupa wykonuje drugi),
 60 000 znaków i kropek rastra na przebieg. Odrzucenie = diagnostyka i wcięty YAML zamiast sceny;
 puste źródło = prosty skład. Pełny przykład animowanej sceny: `strony/proba/proba.rs`.
+
+### Głębia i sterowanie
+
+`stage.camera(x,y,z,yaw,pitch,fov);` zaczyna nową scenę 3D. Przy zerowych kątach
+patrzymy wzdłuż +Z, +X wskazuje prawo, +Y górę. Kąty są w radianach. Dodatni yaw
+obraca w prawo, pitch unosi wzrok, fov to pionowe pole widzenia. Pozycja bryły
+oznacza jej środek, wymiary obejmują całą bryłę. Najpierw można namalować niebo w 2D.
+Po dodaniu brył i świateł wywołaj `stage.show();`, a potem rysuj w 2D nad sceną.
+
+| Metoda sceny | Znaczenie |
+| --- | --- |
+| `stage.fog(start,end,ink);` | Odległości początku i końca przejścia w kolor mgły. |
+| `stage.sun(dx,dy,dz,ambient,ink);` | Kierunek ku słońcu i udział oświetlenia otoczenia 0–1. |
+| `stage.light(x,y,z,radius,ink);` | Światło punktowe o podanym zasięgu. Maksymalnie 32 na scenę. |
+| `stage.block(x,y,z,w,h,d,yaw,ink);` | Prostopadłościan obrócony wokół osi pionowej. |
+| `stage.spire(x,y,z,bottom,top,h,sides,yaw,ink);` | Promienie dolnej i górnej podstawy, wysokość, liczba boków 3–64 i obrót. |
+| `stage.ball(x,y,z,r,ink);` | Kula. |
+| `stage.cage(x,y,z,r,yaw,pitch,ink);` | Siatka sferyczna. |
+| `stage.beam(x1,y1,z1,x2,y2,z2,width,ink);` | Odcinek przestrzenny. |
+| `stage.spark(x,y,z,r,ink);` | Iskra zwrócona do kamery. |
+| `stage.panel(&el,x,y,z,w,h,yaw,ink);` | Pionowy obraz z canvas, video lub img. Przy yaw kamery jest równoległy do jej prawej osi. |
+| `stage.label("tekst",x,y,z,size,ink);` | Napis zwrócony do kamery. |
+
+W obsłudze kliknięcia użyj `node.request_pointer_lock` na węźle aktywnego dokumentu.
+Dokument otrzymuje `pointerlockchange` albo `pointerlockerror`. Sprawdź
+`document.pointer_lock_element`, a na `mousemove` odczytaj `e.detail[:dx]` i `e.detail[:dy]`.
+Do zwolnienia kursora służy `document.exit_pointer_lock`. Esc, ukrycie karty i utrata
+fokusu również zwalniają blokadę. Śledź każdy klawisz osobno przez `keydown` i `keyup`,
+a na `blur` wyczyść stan. Do testów okna można przekazać `--key W@3:5 --look 20,0@4`.
 
 ## Rdzeń → tracer
 - `topology` `{file,devices:[DEV],links:[LINK]}` po każdej zmianie
@@ -398,14 +450,24 @@ Po skryptach z manifestu `document` wysyła `load`, które dociera także do `wi
   `alert(message)`, `confirm(message)`, `prompt(message,default)` z blokiem na odpowiedź.
 - `node.canvas` lub `node.get_context('2d')`: wymiary z atrybutów `w`, `h`;
   `clear(color)`, `pixel(x,y,color)`, `pixels` (płaska tablica), `palette` (7 barw),
-  `present` nadaje S7. `node.notes(t0, notes, title: '…')` i `audio_stop`.
+  `present` nadaje S7. `node.notes(t0, notes, title: '…', hall: 0.3)` wysyła nuty.
+  `node.mix(0.5)` ścisza cały węzeł, a `node.mix('*'=>0.5, 'flet'=>2)` przywraca fletowi
+  pierwotną głośność przy ściszonej reszcie. Każde wywołanie zastępuje poprzedni miks węzła.
 - Strona: `send_data(value)` i `on_message { |value| ... }` (wartości jak w JSON,
   przesyłane w YAML). `fetch` zgłasza „tylko streaming”.
+  Jedno uruchomienie skryptu (strona i serwer) kolejkuje najwyżej 128 wiadomości
+  i łącznie 256 KB bajtów napisów, także w tablicach i hashach; liczenie przerywa
+  się po przekroczeniu, kopia powstaje dopiero dla przyjętej wiadomości.
+  `send_data`, `append`, `error` i `broadcast` wtedy rzucają zwykły wyjątek
+  z polskim komunikatem, a przyjęte wcześniej wiadomości idą normalnie.
+  Ten sam wyjątek, gdy w strumieniu czeka już około 1024 niewysłanych fragmentów.
 - Opcjonalny `server.rb` startuje raz dla pary urządzenie–katalog przy pierwszym kliencie.
   Ma wspólne timery i trwały hash `storage`. `on_open { |client| ... }`,
   `on_message { |client, value| ... }`, `on_close { |client| ... }`. Po ostatnim
   `on_close` rdzeń usuwa timery i instancję. `client.device` i `client.name` wskazują kartę.
-  `performance.now` to ms zegara od startu serwera. `client.send_data(value)` odpowiada jednej
+  `performance.now` to ms zegara od startu serwera. `performance.origin+performance.now` jest wspólne
+  dla serwera i wszystkich jego stron: wyślij klientom chwilę zero, a policzą tę samą klatkę i takt
+  (`strony/telewizja/`, `strony/kino/`). `client.send_data(value)` odpowiada jednej
   karcie, `broadcast(value)` wszystkim. `client.append({tag: 'p', text: 'Hej'}, to: 'log')`
   i `broadcast_append(node, to: 'log')` dopisują węzeł do elementu o podanym id
   (bez `to:` do body) bez potrzeby obsługi wiadomości skryptem.
@@ -465,7 +527,8 @@ Okno testowe przyjmuje `--size W,H`, `--drag X,Y:X,Y@SEKUNDY` i `--write TEKST@S
 to 40 drobnych ruchów płytki. `--after 3,3.1,3.2` przy `--shot PLIK.png` zapisuje serię `PLIK-01.png` itd.,
 a `--trace PLIK` dopisuje wiersz JSON na klatkę: czas, drzewo i miejsca trafień do badania ciągłości ruchu.
 
-Skrypt serwera ma 150 ms razem z szyfrowaniem wysyłanych danych. Dłuższą historię dziel na porcje
-po dwa, trzy wpisy w osobnych `set_timeout` co około 90 ms, inaczej zajęty komputer jej nie wyśle.
+Skrypt ma 150 ms; szyfrowanie wysłanych danych idzie po skrypcie, poza tym limitem.
+Dłuższą historię dziel na porcje po dwa, trzy wpisy w osobnych `set_timeout` co około 90 ms,
+inaczej kolejka i zajęty komputer jej nie wyślą.
 
 izbi

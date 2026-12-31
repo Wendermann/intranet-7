@@ -3,7 +3,8 @@ mod run;
 pub use run::*;
 
 type Result<T> = std::result::Result<T, String>;
-pub struct Program(Vec<Stmt>);
+/// Program i liczba kroków ostatniej klatki.
+pub struct Program(Vec<Stmt>, pub std::cell::Cell<usize>);
 struct Expr(usize, String, Vec<Expr>);
 struct Stmt(usize, Action);
 struct Arm(String, Option<Expr>, Vec<Stmt>);
@@ -113,7 +114,7 @@ pub fn compile(src: &str) -> Result<Program> {
         return p.error("koniec pliku");
     }
     check::verify(src, &body)?;
-    Ok(Program(body))
+    Ok(Program(body, Default::default()))
 }
 impl Parser<'_> {
     fn line(&self) -> usize {

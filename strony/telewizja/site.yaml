@@ -1,0 +1,14 @@
+name: Nadajnik
+description: Siedem kanałów w jednej szklanej kuli.
+pages:
+  - word: telewizja
+    title: Telewizja w kuli
+    description: Potrząśnij szklaną kulą, a śnieg opadnie na innym kanale. Wiadomości, pogoda, kominek i demoscena.
+    ring: true
+    file: kula.yaml
+    preamble: snieg.yaml
+    preamble_style: snieg.rs
+    preamble_until: load
+    scripts: [kula.rb]
+    programs: [efekty.exe]
+    styles: [kula.rs]

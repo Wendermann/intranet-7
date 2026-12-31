@@ -17,18 +17,29 @@ class Tab
     @urls,@states,@index,@rev,@generation = [''],[nil],0,0,0
     @targets = []
     @last_dom = -100
+    @patches = {}
     @source = @core.tab_address(device,id)
   end
   def net = @core.net
   def clock = @core.clock
   def emit(t,**fields) = @client.emit(t,tab: state[:id],**fields)
   def dirty = @dirty = true
-  def dirty? = @dirty && !hidden?
+  def patch(node,key)
+    if hidden?
+      dirty
+    else
+      (@patches[node] ||= {})[key] = true
+    end
+  end
+  def dirty? = !hidden? && (@dirty || !@patches.empty?)
   def hidden? = @hidden
   def hidden=(value)
     return if @hidden == value
     @hidden = value
-    view&.run { view.document.dispatch_event('visibilitychange') }
+    view&.run do
+      view.blur if value
+      view.document.dispatch_event('visibilitychange')
+    end
   end
   def names = [state[:device],network_of(state[:device])].map { |id| net.nodes[id][:name] }
   def ask(kind,**fields,&fn)
@@ -46,12 +57,14 @@ class Tab
   def dried = status('dried','Strumień wysechł')
   def close
     @generation += 1
+    emit('pointer_lock',node: nil) if view&.pointer_lock_element
     stream&.close
     view&.close
     @view = @stream = @sources = nil
     @explorers = @places = @riding = nil
     @waiting = @preview = @page = @cached = @reveal = nil
     @dirty = false
+    @patches.clear
     emit('audio_stop')
   end
   def switch(device)
@@ -324,9 +337,19 @@ class Tab
     @source_nodes[depth] = copy
   end
   def flush(now)
-    return unless dirty? && view && now-@last_dom >= 1.0/15
-    @dirty,@last_dom = false,now
-    emit('dom',rev: @rev += 1,root: view.document.body&.wire || view.document.wire,reveal: !!@reveal)
+    return unless dirty? && view
+    if @dirty && now-@last_dom >= 1.0/15
+      @dirty,@last_dom = false,now
+      emit('dom',rev: @rev += 1,root: view.document.body&.wire || view.document.wire,reveal: !!@reveal)
+    elsif !@patches.empty? && @rev > 0
+      changes = @patches.filter_map do |node,keys|
+        [node.uid,node.attributes.slice(*keys.keys)] if view.document.contains(node)
+      end
+      emit('patch',rev: @rev,changes:) unless changes.empty?
+    else
+      return
+    end
+    @patches.clear
   end
   def command(m)
     case m[:t]

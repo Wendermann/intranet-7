@@ -1,0 +1,14 @@
+name: Urząd Kontroli Przesyłek
+description: Stanowisko odpraw w podsieci lab.
+pages:
+  - word: centrum
+    title: Centrum bezpieczeństwa
+    description: Siedem przesyłek do odprawy. Sprawdź adresy, zgody na nazwy i kłódki. Przybij właściwą pieczęć.
+    ring: true
+    file: odprawa.yaml
+    preamble: tusz.yaml
+    preamble_style: tusz.rs
+    preamble_until: load
+    programs: [stempel.exe]
+    scripts: [odprawa.rb]
+    styles: [odprawa.rs]

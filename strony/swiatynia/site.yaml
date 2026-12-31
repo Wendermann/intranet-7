@@ -1,0 +1,14 @@
+name: Przejście
+description: Na końcu każdego kabla jest światło.
+pages:
+  - word: świątynia
+    title: Siedem Septetów
+    description: Spacer 3D po świątyni Routera-Strażnika. Idź za zniczami, przeczytaj siedem inskrypcji i znajdź drogę do Ósemki.
+    ring: true
+    file: swiat.yaml
+    preamble: prog.yaml
+    preamble_style: prog.rs
+    preamble_until: load
+    programs: [krok.exe]
+    scripts: [spacer.rb]
+    styles: [swiat.rs]

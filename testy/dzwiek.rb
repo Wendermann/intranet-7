@@ -11,6 +11,8 @@ Dir.mktmpdir do |dir|
       type file
       slave.pcm nul
       file "#{pcm}"
+      # Kolejne otwarcie wyjścia przez kotły nie może nadpisać nagrania fletu.
+      truncate false
       format wav
     }
     pcm.!default {
@@ -23,7 +25,7 @@ Dir.mktmpdir do |dir|
   shot = ENV.fetch('ZDJECIE',"#{dir}/solo.png")
   system(env,'timeout','15s','xvfb-run','-a','-s','-screen 0 1360x900x24',
          "#{target}/debug/przegladarka",'--device','pc6','--url','> proba',
-         '--click','640,450@0.85','--shot',shot,'--after','1.32',exception: true)
+         '--size','1280,800','--click','640,450@1.35','--shot',shot,'--after','1.95',exception: true)
   wav = File.binread(pcm,2_000_000)
   format,channels,rate = wav.unpack('@20vvV')
   bits = wav.unpack1('@34v')

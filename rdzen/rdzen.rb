@@ -344,7 +344,7 @@ class Client
     when 'step' then clock.playing = false; clock.step
     when 'speed' then clock.speed = m[:value].to_f.clamp(0.01,100)
     when 'watch' then @watch = m[:id]; return detail
-    when 'pdu' then return emit('pdu',**net.pdu(m[:n]))
+    when 'pdu' then return emit('pdu',**Network.clip_pdu(net.pdu(m[:n])))
     when 'clear_events' then net.pdus.clear; return emit('events_clear')
     when 'ping'
       a,b = m.values_at(:from,:to).map { |v| net.nodes.values.find { |d| [d[:id],d[:address]].include?(v) }&.dig(:id) }

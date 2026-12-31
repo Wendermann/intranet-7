@@ -1,0 +1,101 @@
+#!/usr/bin/env ruby
+require 'etc'
+require 'open3'
+require 'rbconfig'
+
+ROOT = File.expand_path('..', __dir__)
+Dir.chdir(ROOT)
+
+def ruby = RbConfig.ruby
+
+def list_tests
+  script = <<~'RUBY'
+    require 'minitest/autorun'
+    module Minitest
+      def self.run(*)
+        self.seed = 1
+        Runnable.runnables.each do |klass|
+          klass.runnable_methods.each { |meth| puts "#{klass}##{meth}" }
+        end
+        true
+      end
+    end
+    load './testy/wszystkie.rb'
+  RUBY
+  out, err, status = Open3.capture3(ruby, '-e', script)
+  abort err unless status.success?
+  names = out.lines.map(&:strip).reject(&:empty?)
+  abort 'Brak testów' if names.empty?
+  names
+end
+
+def pattern(names)
+  '/\A(?:' + names.map { |n| Regexp.escape(n) }.join('|') + ')\z/'
+end
+
+def parse_summary(text)
+  match = text.match(/(\d+) runs, (\d+) assertions, (\d+) failures, (\d+) errors(?:, (\d+) skips)?/)
+  return unless match
+  {
+    runs: match[1].to_i,
+    assertions: match[2].to_i,
+    failures: match[3].to_i,
+    errors: match[4].to_i,
+    skips: match[5].to_i
+  }
+end
+
+def run_group(names)
+  Open3.capture3(ruby, 'testy/wszystkie.rb', '-n', pattern(names))
+end
+
+def report_failure(label, out, err, status)
+  warn "---- #{label} ----"
+  warn out unless out.empty?
+  warn err unless err.empty?
+  warn "kod wyjścia #{status.exitstatus}" unless status.success?
+end
+
+names = list_tests
+timed, rest = names.partition { |n| n.start_with?('ObciazenieTest#') }
+workers = [[(Etc.nprocessors / 2), 1].max, 4].min
+workers = [workers, rest.size].min
+workers = 1 if workers < 1
+
+groups = Array.new(workers) { [] }
+rest.sort.each_with_index { |name, i| groups[i % workers] << name }
+groups.reject!(&:empty?)
+
+results = []
+threads = groups.map do |group|
+  Thread.new { [group, *run_group(group)] }
+end
+threads.each { |th| results << th.value }
+
+unless timed.empty?
+  results << [timed, *run_group(timed)]
+end
+
+totals = {runs: 0, assertions: 0, failures: 0, errors: 0, skips: 0}
+failed = false
+results.each do |group, out, err, status|
+  summary = parse_summary(out + err)
+  unless summary
+    failed = true
+    report_failure(group.join(', '), out, err, status)
+    next
+  end
+  totals.each_key { |k| totals[k] += summary[k] }
+  if summary[:failures] + summary[:errors] > 0 || !status.success? || summary[:runs] != group.size
+    failed = true
+    report_failure(group.join(', '), out, err, status)
+  end
+end
+
+puts format('%d runs, %d assertions, %d failures, %d errors, %d skips',
+            totals[:runs], totals[:assertions], totals[:failures], totals[:errors], totals[:skips])
+if totals[:runs] != names.size
+  warn "Suma testów #{totals[:runs]} różni się od listy #{names.size}"
+  failed = true
+end
+exit(failed || totals[:failures] + totals[:errors] > 0 ? 1 : 0)

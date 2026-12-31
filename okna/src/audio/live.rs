@@ -38,12 +38,15 @@ impl Audio {
         std::thread::spawn(move || {
             let mut playing = true;
             let mut muted = HashSet::new();
+            let mut gains = HashMap::new();
             while let Ok(m) = rx.recv() {
                 match s(&m["t"]) {
                     "sim" => playing = m["playing"] == true,
                     "mute" => set_mute(&mut muted, &m),
+                    "mix" => set_gains(&mut gains, &m),
+                    "forget" => forget_tab(&mut muted, &mut gains, id(&m["tab"])),
                     "notes" => {
-                        if let Err(e) = run(&rx, m, &mut playing, &mut muted, &ui) {
+                        if let Err(e) = run(&rx, m, &mut playing, &mut muted, &mut gains, &ui) {
                             ui.update(Status {
                                 failed: true,
                                 ..Default::default()
@@ -66,6 +69,14 @@ impl Audio {
     pub fn send(&self, msg: Value) {
         let _ = self.0.send(msg);
     }
+    /// Zamknięcie karty usuwa też ustawienia, które mają przetrwać zwykłe audio_stop.
+    pub fn forget(&self, tab: u64) {
+        self.send(serde_json::json!({"t":"forget","tab":tab}));
+    }
+}
+fn forget_tab(muted: &mut HashSet<u64>, gains: &mut HashMap<(u64, u64), Value>, tab: u64) {
+    muted.remove(&tab);
+    gains.retain(|(t, _), _| *t != tab);
 }
 fn set_mute(muted: &mut HashSet<u64>, m: &Value) {
     let tab = id(&m["tab"]);
@@ -73,6 +84,14 @@ fn set_mute(muted: &mut HashSet<u64>, m: &Value) {
         muted.insert(tab);
     } else {
         muted.remove(&tab);
+    }
+}
+fn set_gains(gains: &mut HashMap<(u64, u64), Value>, m: &Value) {
+    let tab = id(&m["tab"]);
+    if m["node"].is_null() {
+        gains.retain(|(t, _), _| *t != tab);
+    } else {
+        gains.insert((tab, id(&m["node"])), m["gains"].clone());
     }
 }
 fn stream<T: cpal::SizedSample + cpal::FromSample<f32>>(
@@ -107,6 +126,7 @@ fn run(
     first: Value,
     playing: &mut bool,
     muted: &mut HashSet<u64>,
+    gains: &mut HashMap<(u64, u64), Value>,
     ui: &Feedback,
 ) -> Result<()> {
     let broken = Arc::new(AtomicBool::new(false));
@@ -121,6 +141,7 @@ fn run(
     let mix = Arc::new(Mutex::new(Mixer {
         playing: *playing,
         muted: muted.clone(),
+        gains: gains.clone(),
         volume: if *playing { 1. } else { 0. },
         ..Mixer::new(rate)
     }));
@@ -160,8 +181,10 @@ fn run(
             let mut notes = vec![];
             if m["t"] == "notes" {
                 // Dekoder nigdy nie blokuje wątku karty.
+                let hall = m["hall"].as_f64().unwrap_or_default().clamp(0., 1.) as f32;
                 for n in list(&m["notes"]) {
-                    if let Ok(v) = bank.voice(dir, n, rate, tab) {
+                    if let Ok(mut v) = bank.voice(dir, n, rate, tab, hall) {
+                        v.node = id(&m["node"]);
                         notes.push(v)
                     }
                 }
@@ -188,12 +211,17 @@ fn run(
                     }
                     mixer.queue(notes)
                 }
-                "audio_stop" => {
+                "audio_stop" | "forget" => {
                     bases.retain(|(k, _), _| *k != tab);
                     mixer.pending.retain(|v| v.tab != tab);
                     for v in mixer.voices.iter_mut().filter(|v| v.tab == tab) {
                         v.muted = true;
                         v.end = v.end.min(now + (rate * RELEASE) as i64);
+                    }
+                    if m["t"] == "forget" {
+                        forget_tab(muted, gains, tab);
+                        let mixer = &mut *mixer;
+                        forget_tab(&mut mixer.muted, &mut mixer.gains, tab);
                     }
                 }
                 "sim" => {
@@ -202,6 +230,10 @@ fn run(
                     if !mixer.playing && active.is_none() {
                         mixer.volume = 0.;
                     }
+                }
+                "mix" => {
+                    set_gains(gains, &m);
+                    mixer.mix(gains)
                 }
                 "mute" => {
                     set_mute(muted, &m);
@@ -260,4 +292,13 @@ fn run(
         });
     }
     Ok(())
+}
+
+#[test]
+fn closing_a_tab_discards_only_its_audio_settings() {
+    let mut muted = HashSet::from([1, 2]);
+    let mut gains = HashMap::from([((1, 3), 0.into()), ((1, 4), 2.into()), ((2, 3), 1.into())]);
+    forget_tab(&mut muted, &mut gains, 1);
+    assert_eq!(muted, HashSet::from([2]));
+    assert_eq!(gains, HashMap::from([((2, 3), 1.into())]));
 }

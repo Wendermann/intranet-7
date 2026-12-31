@@ -1,0 +1,14 @@
+name: Kino w szafie
+description: Kino dla ciem. Seanse zaczynają się same i nie czekają na nikogo.
+pages:
+  - word: kino
+    title: Kino Ćma
+    description: W szafie między paltami leci film. Siadasz na swetrze, oglądasz z innymi i nie zasłaniasz.
+    ring: true
+    file: szafa.yaml
+    preamble: palta.yaml
+    preamble_style: palta.rs
+    preamble_until: load
+    scripts: [szafa.rb]
+    programs: [projektor.exe]
+    styles: [szafa.rs]

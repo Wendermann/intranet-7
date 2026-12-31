@@ -10,11 +10,16 @@ pub fn decode(frame: &Value) -> Option<ColorImage> {
     if count == 0 || w > 4096 || h > 4096 || s(&frame["px"]).len() != count.div_ceil(2) {
         return None;
     }
-    let mut colors = [0x080818, 0xed4545, 0xffab23, 0xfff476, 0x42cc89, 0x548bff, 0xfffaff];
-    for (v, c) in list(&frame["palette"]).iter().zip(&mut colors) {
-        *c = u32::from_str_radix(s(v).strip_prefix('#')?, 16).ok()?;
+    let rgb = |c: u32| Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8);
+    let colors = [0x080818, 0xed4545, 0xffab23, 0xfff476, 0x42cc89, 0x548bff, 0xfffaff];
+    let mut palette = colors.map(rgb);
+    for (v, c) in list(&frame["palette"]).iter().zip(&mut palette) {
+        // `none` to dziura: przez ten kolor widać, co jest pod obrazkiem.
+        *c = match s(v) {
+            "none" => Color32::TRANSPARENT,
+            hex => rgb(u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?),
+        };
     }
-    let palette = colors.map(|c| Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8));
     let mut pixels = Vec::with_capacity(count + 1);
     for b in s(&frame["px"]).bytes() {
         let idx = match b {

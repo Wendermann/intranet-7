@@ -21,6 +21,14 @@ pub fn listener(node: &Value, u: u64, kind: &str) -> Option<u64> {
 fn sliding(root: &Value, u: u64) -> Option<u64> {
     listener(root, u, "pull").filter(|_| listener(root, u, "wheel").is_none())
 }
+/// Rysunki, przez które ręka przechodzi na wylot: `pointer: none` na elemencie albo jego przodku.
+fn ghosts(node: &Value, inside: bool, out: &mut Vec<u64>) {
+    let inside = inside || s(&node["a"]["pointer"]) == "none";
+    if inside {
+        out.push(id(&node["u"]));
+    }
+    list(&node["c"]).iter().for_each(|c| ghosts(c, inside, out));
+}
 pub fn yaml(node: &Value) -> String {
     fn write(out: &mut String, node: &Value, prefix: &str) {
         if s(&node["tag"]) == "#text" {
@@ -57,6 +65,7 @@ pub fn yaml(node: &Value) -> String {
 #[derive(Default)]
 pub struct Page {
     pub root: Value,
+    revision: u64,
     pub view: View,
     pub error: String,
     pub program: Option<style::Program>,
@@ -107,9 +116,34 @@ fn sync(ctx: &Context, v: &mut View, node: &Value, alive: &mut HashSet<u64>) {
     }
 }
 impl Page {
+    // Mała paczka atrybutów nie zmienia tożsamości elementów, obrazów ani stanu kontrolek.
+    fn patch(&mut self, msg: &Value) {
+        if self.revision != id(&msg["rev"]) {
+            return;
+        }
+        fn update(node: &mut Value, changes: &mut std::collections::HashMap<u64, &Value>) {
+            if let Some(fields) = changes.remove(&id(&node["u"]))
+                && let Some(map) = fields.as_object()
+            {
+                for (key, value) in map {
+                    node["a"][key] = value.clone();
+                }
+            }
+            if let Some(children) = node.get_mut("c").and_then(Value::as_array_mut) {
+                for child in children {
+                    if changes.is_empty() { break }
+                    update(child, changes);
+                }
+            }
+        }
+        let mut changes = list(&msg["changes"]).iter().map(|v| (id(&v[0]), &v[1])).collect();
+        update(&mut self.root, &mut changes);
+    }
     pub fn receive(&mut self, ctx: &Context, client: &Client, msg: &Value) {
         match s(&msg["t"]) {
+            "patch" => self.patch(msg),
             "dom" => {
+                self.revision = id(&msg["rev"]);
                 self.root = msg["root"].clone();
                 self.view.answer();
                 let mut alive = HashSet::new();
@@ -191,6 +225,8 @@ impl Page {
             self.last_size = area.size();
         }
         let enabled = !blocked && response.hovered();
+        // Scena skomponowana na całe okno (`pan: none` na `body`) nie odjeżdża za ręką.
+        let still = s(&self.root["a"]["pan"]) == "none";
         if enabled || response.dragged() {
             if ui.input(|i| i.smooth_scroll_delta != Vec2::ZERO) {
                 ui.ctx().request_repaint();
@@ -203,10 +239,10 @@ impl Page {
                 }
                 let delta = i.smooth_scroll_delta;
                 v.wheel += delta.y;
-                if self.program.is_none() || (i.modifiers.shift && sliding(&self.root, v.hover).is_none()) {
+                if !still && (self.program.is_none() || (i.modifiers.shift && sliding(&self.root, v.hover).is_none())) {
                     v.pan -= delta
                 }
-                if response.dragged() && self.held.is_none() && v.grab.is_none() {
+                if !still && response.dragged() && self.held.is_none() && v.grab.is_none() {
                     v.pan -= i.pointer.delta()
                 }
             });
@@ -262,6 +298,9 @@ impl Page {
                 scene.simple(&self.root)
             }
             scene.finish();
+            let mut out = vec![];
+            ghosts(&self.root, false, &mut out);
+            scene.hits.retain(|h| !out.contains(&h.node));
             if enabled && lens.is_none_or(|(r, _)| r.contains(v.mouse)) {
                 hit = scene.hits.iter().rev().find(|h| h.contains(v.mouse)).copied();
             }
@@ -470,5 +509,31 @@ impl Page {
             self.dirty = true;
             event(u, "input", json!({"value":x}));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn patches_only_update_the_current_tree() {
+        let mut page = Page::default();
+        page.revision = 8;
+        page.root = json!({"u":1,"tag":"body","c":[{"u":4,"tag":"section","a":{"x":4,"z":2}}]});
+        let mut msg = json!({"rev":7,"changes":[[4,{"z":9}],[1,{"label":"tekst"}],[7,{"x":0}]]});
+        page.patch(&msg);
+        assert_eq!(page.root["c"][0]["a"]["z"], 2);
+        msg["rev"] = 8.into();
+        page.patch(&msg);
+        assert_eq!(page.root["c"][0]["a"], json!({"x":4,"z":9}));
+        assert_eq!(page.root["a"]["label"], "tekst");
+        assert_eq!(list(&page.root["c"]).len(), 1);
+    }
+    #[test]
+    fn ghosts_cover_children() {
+        let root = json!({"u":1,"tag":"body","c":[{"u":2,"tag":"p"},{"u":3,"tag":"section","a":{"pointer":"none"},"c":[{"u":4,"tag":"b"}]}]});
+        let mut out = vec![];
+        ghosts(&root, false, &mut out);
+        assert_eq!(out, [3, 4]);
     }
 }

@@ -79,6 +79,9 @@ class Daemon
       delay = [delay,@finish-now].min if @finish
       delay = 0 if pending_lines?
       readers,ready = IO.select([@server]+@clients.keys,writers,nil,[delay,0].max)
+      time = now
+      @core.tick((time-@last)*1000,time)
+      @last = time
       readers&.each { |io| read(io) }
       @clients.each_key { |io| take_lines(io) }
       ready&.each { |io| write(io) }

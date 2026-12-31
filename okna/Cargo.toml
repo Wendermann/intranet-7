@@ -31,6 +31,7 @@ lewton = "0.10"
 png = "0.18"
 serde_yaml = "0.9"
 hound = "3"
+bytemuck = "1"
 
 [profile.release]
 opt-level = 3

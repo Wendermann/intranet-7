@@ -68,14 +68,51 @@ fn world(d: &Value) -> Pos2 {
     pos2(num(&d["x"]), num(&d["y"]))
 }
 
-fn caption(o: Pos2, width: f32, z: f32, cables: &[(Pos2, Pos2)], occupied: &[Rect]) -> Pos2 {
+const BADGE_R: f32 = 8.;
+
+fn caption_gap(z: f32) -> f32 {
+    3. * z + 2.
+}
+
+fn caption_height(title_h: f32, addr_h: f32, z: f32) -> f32 {
+    title_h + caption_gap(z) + addr_h + 4.
+}
+
+fn caption_offset(height: f32, z: f32) -> f32 {
+    (25. * z).max(17. * z + BADGE_R + 2.) + 6. + height * 0.5
+}
+
+fn caption_line_dy(title_h: f32, addr_h: f32, z: f32) -> (f32, f32) {
+    let h = caption_height(title_h, addr_h, z);
+    (-h * 0.5 + 2. + title_h * 0.5, h * 0.5 - 2. - addr_h * 0.5)
+}
+
+fn labeled_bounds(devices: &[Value], zoom: f32) -> Rect {
+    let z = zoom.clamp(0.48, 1.25);
+    let mut bounds = Rect::NOTHING;
+    for d in devices {
+        let p = world(d);
+        let name = s(&d["name"]);
+        let addr = d["address"].as_str().unwrap_or(if d["kind"] == "switch" { "L2" } else { "bez adresu" });
+        let width = (name.chars().count().max(addr.chars().count()) as f32) * 8.6 * z;
+        let half_w = (width * 0.5 + 18. * z).max(36. * z) + width * 0.5 + 9. * z;
+        let height = caption_height(16. * z, 14. * z, z);
+        let reach = caption_offset(height, z) + height * 0.5 + 10. * z;
+        bounds.extend_with(pos2(p.x - half_w / zoom, p.y - reach / zoom));
+        bounds.extend_with(pos2(p.x + half_w / zoom, p.y + reach / zoom));
+    }
+    bounds
+}
+
+fn caption(o: Pos2, width: f32, height: f32, z: f32, cables: &[(Pos2, Pos2)], occupied: &[Rect]) -> Pos2 {
     let dx = width / 2. + 9. * z;
-    let below = o + vec2(0., 41. * z);
-    let above = o - vec2(0., 41. * z);
+    let dist = caption_offset(height, z);
+    let below = o + vec2(0., dist);
+    let above = o - vec2(0., dist);
     [below, below + vec2(dx, 0.), below - vec2(dx, 0.), above, above + vec2(dx, 0.), above - vec2(dx, 0.)]
         .into_iter()
         .find(|&center| {
-            let label = Rect::from_center_size(center, vec2(width + 6., 31. * z));
+            let label = Rect::from_center_size(center, vec2(width + 6., height));
             !occupied.iter().any(|r| label.intersects(*r))
                 && !cables.iter().any(|&(a, b)| {
                     let v = b - a;
@@ -89,8 +126,18 @@ fn caption(o: Pos2, width: f32, z: f32, cables: &[(Pos2, Pos2)], occupied: &[Rec
 #[test]
 fn caption_avoids_vertical_link() {
     let origin = pos2(100., 100.);
-    let c = caption(origin, 60., 1., &[(origin, pos2(100., 300.))], &[]);
+    let c = caption(origin, 60., 36., 1., &[(origin, pos2(100., 300.))], &[]);
     assert!((c.x - origin.x).abs() > 30.);
+}
+
+#[test]
+fn labeled_bounds_include_lotnisko_caption() {
+    let devices = [json!({"name":"lotnisko","kind":"server","address":"2.0.0.0.1:2","x":640,"y":50})];
+    let bounds = labeled_bounds(&devices, 1.);
+    assert!(bounds.min.y < 50.);
+    assert!(bounds.max.y > 50.);
+    assert!(bounds.min.x < 640.);
+    assert!(bounds.max.x > 640.);
 }
 impl State {
     pub fn canvas(&mut self, ui: &mut Ui, c: &Client, t: f64) {
@@ -108,9 +155,16 @@ impl State {
             }
             if devices.is_empty() {
                 bounds = r
+            } else {
+                for _ in 0..4 {
+                    let zoom = ((r.width() - 148.) / bounds.width().max(1.))
+                        .min((r.height() - 118.) / bounds.height().max(1.))
+                        .clamp(0.2, 1.45);
+                    bounds = labeled_bounds(devices, zoom);
+                }
             }
-            self.zoom = ((r.width() - 148.) / bounds.width())
-                .min((r.height() - 118.) / bounds.height())
+            self.zoom = ((r.width() - 148.) / bounds.width().max(1.))
+                .min((r.height() - 118.) / bounds.height().max(1.))
                 .clamp(0.2, 1.45);
             self.pan = -bounds.center().to_vec2() - vec2(0., 14.) / self.zoom;
             self.fit = false;
@@ -129,7 +183,7 @@ impl State {
         let hit = |a: Pos2| {
             devices.iter().rev().find(|d| {
                 let v = (position(d) - a) / z;
-                v.x.abs() < 32. && (-55. ..=25.).contains(&v.y)
+                v.x.abs() < 32. && (-90. ..=40.).contains(&v.y)
             })
         };
         if b.drag_started() {
@@ -210,24 +264,33 @@ impl State {
             }
             icon(&p, o, s(&d["kind"]), z);
             if d["on"] != true {
-                p.circle(o + vec2(20., -15.) * z, 6., C::RED, Stroke::new(1., C::WHITE));
+                let pos = o + vec2(20., -15.) * z;
+                occupied.push(Rect::from_center_size(pos, Vec2::splat(14.)));
+                p.circle(pos, 6., C::RED, Stroke::new(1., C::WHITE));
             }
             if id(&d["pending"]) > 0 {
                 let pos = o + vec2(-22., -17.) * z;
-                p.circle_filled(pos, 8., C::from_rgb(254, 193, 83));
+                occupied.push(Rect::from_center_size(pos, Vec2::splat(BADGE_R * 2. + 2.)));
+                p.circle_filled(pos, BADGE_R, C::from_rgb(254, 193, 83));
                 p.text(pos, Align2::CENTER_CENTER, id(&d["pending"]), FontId::proportional(11.), INK);
             }
+        }
+        for d in devices {
+            let o = points[s(&d["id"])];
             let addr =
                 d["address"].as_str().unwrap_or(if d["kind"] == "switch" { "L2" } else { "bez adresu" });
             let title = p.layout_no_wrap(s(&d["name"]).into(), FontId::proportional(14. * z), INK);
             let number = p.layout_no_wrap(addr.into(), FontId::proportional(12. * z), BLUE);
-            let center = caption(o, title.size().x.max(number.size().x), z, &cables, &occupied);
-            for (y, galley, col) in [(-7., title, INK), (8., number, BLUE)] {
-                let rect = Rect::from_center_size(center + vec2(0., y * z), galley.size());
-                occupied.push(rect);
-                p.rect_filled(rect.expand(1.), 1, C::WHITE);
-                p.galley(rect.min, galley, col);
-            }
+            let height = caption_height(title.size().y, number.size().y, z);
+            let (name_dy, addr_dy) = caption_line_dy(title.size().y, number.size().y, z);
+            let center = caption(o, title.size().x.max(number.size().x), height, z, &cables, &occupied);
+            let name_rect = Rect::from_center_size(center + vec2(0., name_dy), title.size());
+            let addr_rect = Rect::from_center_size(center + vec2(0., addr_dy), number.size());
+            occupied.push(Rect::from_center_size(center, vec2(title.size().x.max(number.size().x) + 6., height)));
+            p.rect_filled(name_rect.expand(1.), 1, C::WHITE);
+            p.rect_filled(addr_rect.expand(1.), 1, C::WHITE);
+            p.galley(name_rect.min, title, INK);
+            p.galley(addr_rect.min, number, BLUE);
         }
         let mut envelope = None;
         if self.sim() {

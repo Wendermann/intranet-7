@@ -105,6 +105,7 @@ class Stream
   BULK = 2400.0
   CHUNK = 16384
   PART = 16384
+  WAITING = 1024
   def initialize(tab,core,page,source)
     @tab,@core,@page,@source = tab,core,page,source
     @id = core.next_id
@@ -235,15 +236,31 @@ class Stream
     end
   end
 
+  def waiting(dir)
+    @channels[dir][:pending].size
+  end
+
   def write(dir,value)
+    return if @closed
+    return if Scripts.defer_write(self,dir,value)
+    write_now(dir,value)
+  end
+
+  def write_now(dir,value)
     return if @closed
     ch = @channels[dir]
     data = YAML.safe_dump(yaml_value(value)).b
     data << "...\n" unless data.end_with?("\n...\n")
+    parts = []
     0.step(data.bytesize-1,PART) do |i|
-      seq = ch[:seq] += 1
       part = data.byteslice(i,PART)
-      ch[:pending] << [seq,[Crypto.encrypt(part),Crypto.sha(part)]]
+      parts << [Crypto.encrypt(part),Crypto.sha(part)]
+    end
+    Thread.handle_interrupt(Timeout::Error => :never) do
+      parts.each do |bits|
+        seq = ch[:seq] += 1
+        ch[:pending] << [seq,bits]
+      end
     end
     pump(dir)
   end

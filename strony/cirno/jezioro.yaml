@@ -1,0 +1,96 @@
+tag: body
+pan: none
+---
+tag: canvas
+id: far
+pointer: none
+w: 344
+h: 64
+scale: 4
+---
+tag: section
+id: shore
+pointer: none
+---
+tag: canvas
+id: ice
+pointer: none
+w: 344
+h: 108
+scale: 4
+---
+tag: section
+id: fish
+pointer: none
+---
+tag: section
+id: crowd
+pointer: none
+---
+tag: img
+id: shrine
+scale: 4
+ring: 0
+---
+tag: h1
+text: Kapliczka Najsilniejszej
+---
+tag: section
+id: rack
+pointer: none
+children: [{tag: h2, text: Tablica dziewiątek}]
+---
+tag: img
+id: toad
+scale: 5
+up: 0
+hp: 9
+hit: 0
+---
+tag: img
+id: cirno
+scale: 4
+x: 0
+y: -62
+size: 1
+---
+tag: section
+id: pond
+---
+tag: section
+id: shelf
+game: 0
+left: 9
+---
+tag: button
+id: start
+children: [{tag: b, text: Lekcja liczenia do ⑨}]
+off: 0
+---
+tag: section
+id: sum
+pointer: none
+children: [{tag: b, text: ''}, {tag: i, text: ''}]
+---
+tag: section
+id: gifts
+---
+tag: section
+id: desk
+children:
+  - {tag: img, id: gift, scale: 4}
+  - {tag: input, id: word, placeholder: 'słowo do lodu'}
+  - {tag: button, id: drop, children: [{tag: b, text: Zostaw w jeziorze}]}
+  - {tag: small, text: Stuknij drobiazg i wybierz inny}
+---
+tag: p
+id: frogs
+text: Jezioro liczy żaby
+---
+tag: section
+id: talk
+pointer: none
+---
+tag: p
+id: credit
+text: Strona fanowska. Cirno i Touhou Project stworzył ZUN (Team Shanghai Alice).

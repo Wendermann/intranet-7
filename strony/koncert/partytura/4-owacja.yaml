@@ -1,0 +1,20 @@
+# Oklasków nie ma, bo publiczność ma kopyta. Tupie łąka, a najgłośniejsza krowa dostaje solo.
+title: Owacja na łące
+meter: 4/4
+balance: {ti: 0.42, cor: 1.0, vc: 0.8, cb: 0.8}
+figures:
+  tupot: "0 1+2 2 0+1 1 2 0+2 1 /16'"
+  stuk: "0 2 1 0 2 1+2 0 1 /16'"
+sections:
+  - name: Owacja
+    label: Łąka tupie na stojąco
+    bars: 5
+    tempo: 104 104 100 96 88 > 80
+    pause: 3
+    voices:
+      ti: |
+        f [e3 g3 a3]/2@tupot [e3 g#3 a3]/2@stuk | [f3 g3 a3]/1@tupot | [e3 f#3 a3]/1@stuk > | [e3 g3 a3]/1@tupot | [e3 g3 a3]/2@stuk p r/2 |
+      cor: |
+        r/1 | r/8 f (f3/4. d3/4) r/4 | r/1 | r/4 mf (g3/4. e3/4.) | r/1 |
+      vc: |
+        r/1 | r/8 mf (f2/4. d2/4) r/4 | r/1 | r/1 | r/8 mp (e2/4. d2/4) r/4 |

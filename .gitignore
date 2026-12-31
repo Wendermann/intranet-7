@@ -2,3 +2,9 @@ dane/
 okna/target/
 .claude/
 .cursor/
+
+# Lokalne dowiązania katalogów do samych siebie
+/_memory/_memory
+/okna/okna
+/dzwiek/dzwiek
+/topologie/topologie

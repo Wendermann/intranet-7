@@ -1,6 +1,6 @@
 use eframe::egui::*;
 use okna::{
-    scene::{Frame2, Hit, decode},
+    scene::{Frame2, Hit, View, decode},
     style::{Stage, Val, compile},
 };
 use serde_json::json;
@@ -92,6 +92,7 @@ fn rotated_pixel_hit() {
         node: 4,
         rect: Rect::from_center_size(Pos2::ZERO, vec2(40., 20.)),
         pixels: vec2(8., 4.),
+        crop: Rect::EVERYTHING,
     };
     let p = f.point(vec2(5., -5.));
     assert!(hit.contains(p));
@@ -109,16 +110,30 @@ fn s7_odd() {
 
 #[test]
 fn strony_etapu_sie_kompiluja() {
-    for src in [
-        include_str!("../../strony/tasma/tasma.rs"),
-        include_str!("../../strony/tasma/rozruch.rs"),
-        include_str!("../../strony/gips/gips.rs"),
-        include_str!("../../strony/gips/rentgen.rs"),
-        include_str!("../../strony/podworko/podworko.rs"),
-        include_str!("../../strony/podworko/zmierzch.rs"),
-    ] {
-        compile(src).unwrap();
+    use std::{fs, path::Path};
+    let sites = Path::new(env!("CARGO_MANIFEST_DIR")).join("../strony");
+    let mut checked = 0;
+    for entry in fs::read_dir(sites).unwrap() {
+        let dir = entry.unwrap().path();
+        let manifest = dir.join("site.yaml");
+        if !manifest.is_file() {
+            continue;
+        }
+        let site: serde_json::Value = serde_yaml::from_str(&fs::read_to_string(manifest).unwrap()).unwrap();
+        let read = |file: &str| fs::read_to_string(dir.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        for page in site["pages"].as_array().unwrap() {
+            if let Some(file) = page["preamble_style"].as_str() {
+                compile(&read(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+                checked += 1;
+            }
+            if let Some(files) = page["styles"].as_array() {
+                let src = files.iter().map(|f| read(f.as_str().unwrap())).collect::<Vec<_>>().join("\n");
+                compile(&src).unwrap_or_else(|e| panic!("{files:?}: {e}"));
+                checked += 1;
+            }
+        }
     }
+    assert!(checked > 0);
 }
 
 #[test]
@@ -212,6 +227,40 @@ fn demo_and_all_instruments() {
             assert!(h.contains(p));
             assert!((h.local(p) - h.pixels * 0.5).length() < 0.01);
         }
+    });
+    output.textures_delta.clear();
+}
+
+/// Kula, tkanina i wycięcie: obraz łapie wskaźnik tylko tam, gdzie go widać.
+#[test]
+fn globe_drape_and_crop() {
+    let ctx = eframe::egui::Context::default();
+    let program = compile(
+        r#"use stage::*; fn render(page: Page, stage: &mut Stage) {
+            let white = Ink::rgb(255,255,255);
+            for (i,el) in page.into_iter().enumerate() {
+                match el {
+                    "canvas" if i == 0 => { stage.globe(el,100,100,80,0.6,2,white); }
+                    "canvas" if i == 1 => { stage.drape(el,400,100,200,100,4,1,white); }
+                    _ => { stage.crop(100,400,40,40) { stage.handle(&el,100,400,200,200); } }
+                }
+            }
+        }"#,
+    )
+    .unwrap();
+    let root = json!({"u":1,"tag":"body","c":[{"u":2,"tag":"canvas"},{"u":3,"tag":"canvas"},{"u":4,"tag":"p"}]});
+    let mut view = View::default();
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
+        for uid in [2, 3] {
+            let img = decode(&json!({"w":2,"h":1,"px":"A"})).unwrap();
+            view.images.insert(uid, ctx.load_texture("s7", img, TextureOptions::NEAREST));
+        }
+        let area = Rect::from_min_size(Pos2::ZERO, vec2(900., 700.));
+        let mut scene = okna::scene::Scene::new(ui.painter().clone(), area, &view, None);
+        program.draw(&root, &mut scene).unwrap();
+        let on = |node, x, y| scene.hits.iter().any(|h| h.node == node && h.contains(pos2(x, y)));
+        assert!(on(2, 100., 100.) && on(3, 480., 120.));
+        assert!(on(4, 110., 410.) && !on(4, 150., 400.));
     });
     output.textures_delta.clear();
 }

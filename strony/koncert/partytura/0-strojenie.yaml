@@ -1,0 +1,33 @@
+# Obój podaje a, reszta dostraja puste struny. Każdy trochę po swojemu, jak w życiu.
+title: Strojenie
+meter: 4/4
+balance: {solo: 0.8, fl: 0.6, ob: 0.9, cor: 0.6, vn1: 0.6, vn2: 0.5, va: 0.6, vc: 0.7, cb: 0.7, ar: 0.4, ti: 0.4}
+sections:
+  - name: Strojenie
+    label: Obój daje a. Siedem balonów łapie wysokość
+    bars: 5
+    tempo: 66
+    pause: 3
+    voices:
+      ob: |
+        mf a4/1 | a4/1 | r/1 | r/4 mp a4/2. | r/1 |
+      solo: |
+        r/1 | r/4 mp a4/2. | mf [a4 e5]/2_ [d4 a4]/2_ | [g3 d4]/2_ (a4/16 b4 c#5 d5 e5/4) | > [a4 e5]/2. p r/4 |
+      vn1: |
+        r/1 | r/2 p a4/2 < | mf [a4 e5]/1 | [d4 a4]/2. [a4 e5]/4 | > a4/2. p r/4 |
+      vn2: |
+        r/1 | r/2. p a4/4 | mp [d4 a4]/1 | r/8 [g3 d4]/2.. | > [d4 a4]/2 p r/2 |
+      va: |
+        r/1 | r/1 | mp a3/2. [d3 a3]/4 | [g3 d4]/2 [c3 g3]/2 | > [d3 a3]/2 p r/2 |
+      vc: |
+        r/1 | r/1 | r/4 mp a3/2. | [d3 a3]/2 [g2 d3]/2 | > [c2 g2]/2. p r/4 |
+      cb: |
+        r/1 | r/1 | r/2 mp a2/2 | d2/2. g1/4 | > e1/2 p r/2 |
+      fl: |
+        r/1 | r/1 | r/8 mp a5/4. r/2 | r/4 (d5/16 f5 a5 c#6 b5 g5 e5 c#5) r/4 | a5/4 r r/2 |
+      cor: |
+        r/1 | r/1 | r/2 mp a3/2 | (d3/8 a3 d4) a3/8 r/2 | r/1 |
+      ar: |
+        r/1 | r/1 | r/1 | r/2 mp d4/16 e4 f4 g4 a4 bb4 c#5 r | r/1 |
+      ti: |
+        r/1 | r/1 | r/1 | r/4 p a2/8 a2 d2/4 r | r/1 |

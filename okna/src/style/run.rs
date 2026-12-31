@@ -43,7 +43,14 @@ pub trait Stage {
     fn rise(&self, _node: u64, _seconds: f32) -> f32 {
         1.
     }
+    fn loud(&self, _node: u64, _name: &str, _ago: f32) -> f32 {
+        0.
+    }
+    fn pitch(&self, _node: u64, _name: &str, _ago: f32) -> f32 {
+        0.
+    }
 }
+const STEPS: usize = 60000;
 struct Machine<'a, 'b> {
     stage: &'b mut dyn Stage,
     vars: HashMap<String, Val<'a>>,
@@ -56,12 +63,12 @@ impl Program {
         let mut m = Machine {
             stage,
             vars: HashMap::from([("page".into(), El(root, true))]),
-            left: 60000,
+            left: STEPS,
             seen: HashSet::new(),
             warnings: vec![],
         };
         m.body(&self.0)?;
-        if std::env::var_os("KROKI").is_some() { eprintln!("kroki {}", 60000 - m.left); }
+        self.1.set(STEPS - m.left);
         if !m.seen.contains(&id(&root["u"])) {
             m.warn(root)
         }
@@ -212,6 +219,8 @@ impl<'a> Machine<'a, '_> {
                     "pull_x(" => self.stage.pull(id(&el["u"])).x,
                     "pull_y(" => self.stage.pull(id(&el["u"])).y,
                     "rise(" => self.stage.rise(id(&el["u"]), x),
+                    "loud(" => self.stage.loud(id(&el["u"]), a[0].text(), y),
+                    "pitch(" => self.stage.pitch(id(&el["u"]), a[0].text(), y),
                     _ => {
                         let v = &el["a"][a[0].text()];
                         let text =

@@ -4,19 +4,21 @@ devices:
   - {id: pc1, name: dom, kind: pc, x: 50, y: 110}
   - {id: pc2, name: me, kind: pc, x: 50, y: 300}
   - {id: r2, name: jp, kind: router, root: true, address: 2.0.0.0.1, x: 530, y: 200}
-  - {id: pc3, name: '+2', kind: server, x: 740, y: 120}
+  - {id: pc3, name: '+2', kind: server, sites: [{dir: cirno, grant: '3:0'}], x: 740, y: 120}
   - {id: pc4, name: tokio, kind: pc, x: 740, y: 240}
   - {id: r3, name: izbi, kind: router, root: true, address: 3.0.6.1.2, x: 530, y: 430}
   - {id: r5, name: lab, kind: router, x: 660, y: 430}
-  - {id: pc5, name: stacja, kind: pc, x: 760, y: 520}
+  - {id: pc5, name: stacja, kind: pc, sites: [{dir: centrum, grant: '3:0'}], x: 760, y: 520}
   - {id: pc6, name: me, kind: server, sites: [{dir: proba, grant: '3:0'}], x: 490, y: 570}
-  - {id: pc10, name: echo, kind: pc, x: 640, y: 580}
+  - {id: pc10, name: echo, kind: pc, sites: [{dir: swiatynia, grant: '3:0'}], x: 640, y: 580}
   - {id: r4, name: wp, kind: router, root: true, address: 4.0.0.0.1, x: 240, y: 430}
   - {id: pc7, name: poczta, kind: server, sites: [{dir: gips, grant: '3:0'}], x: 80, y: 430}
   - {id: pc8, name: list, kind: pc, x: 210, y: 570}
   - {id: pc13, name: kod, kind: server, sites: [{dir: kod, grant: '3:0'}], x: 360, y: 500}
   - {id: pc11, name: kamienica, kind: server, sites: [{dir: podworko, grant: '3:0'}], x: 170, y: 60}
   - {id: pc12, name: lotnisko, kind: server, sites: [{dir: tasma, grant: '3:0'}], x: 640, y: 50}
+  - {id: pc15, name: łąka, kind: server, sites: [{dir: koncert, grant: '3:0'}], x: 120, y: 520}
+  - {id: pc14, name: nadajnik, kind: server, sites: [{dir: telewizja, grant: '3:0'}, {dir: kino, grant: '4:0'}], x: 650, y: 330}
 links:
   - [r1, r2]
   - [r2, r3]
@@ -33,6 +35,8 @@ links:
   - [r4, pc7]
   - [r4, pc8]
   - [r4, pc13]
+  - [r4, pc15]
   - [r3, pc10]
   - [s1, pc11]
   - [r2, pc12]
+  - [r3, pc14]

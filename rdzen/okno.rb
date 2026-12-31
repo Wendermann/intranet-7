@@ -24,16 +24,98 @@ module Scripts
     end
   end
 
+  WRITE_KEY = :intranet_stream_outbox
+  WRITE_MSGS = 128
+  WRITE_BYTES = 256 * 1024
+  WRITE_LIMIT = 'Przekroczono limit wysyłanych wiadomości'
+
+  def self.string_bytes(value, budget, depth = 0, seen = nil)
+    raise 'Zbyt głębokie zagnieżdżenie danych' if depth > 64
+    case value
+    when String
+      n = value.bytesize + 8
+      n > budget ? budget + 1 : n
+    when Array
+      seen ||= {}
+      raise 'Cykliczna struktura danych' if seen[value.object_id]
+      seen[value.object_id] = true
+      total = 0
+      value.each do |item|
+        total += 8
+        return total if total > budget
+        total += string_bytes(item, budget - total, depth + 1, seen)
+        return total if total > budget
+      end
+      seen.delete(value.object_id)
+      total
+    when Hash
+      seen ||= {}
+      raise 'Cykliczna struktura danych' if seen[value.object_id]
+      seen[value.object_id] = true
+      total = 0
+      value.each do |k,v|
+        total += 8
+        return total if total > budget
+        total += string_bytes(k, budget - total, depth + 1, seen)
+        return total if total > budget
+        total += string_bytes(v, budget - total, depth + 1, seen)
+        return total if total > budget
+      end
+      seen.delete(value.object_id)
+      total
+    when Integer
+      n = [value.to_s.bytesize, 8].max
+      n > budget ? budget + 1 : n
+    else
+      8 > budget ? budget + 1 : 8
+    end
+  end
+
+  def self.snapshot(value)
+    case value
+    when Hash then value.to_h { |k,v| [k, snapshot(v)] }
+    when Array then value.map { |v| snapshot(v) }
+    when String then value.dup
+    else value
+    end
+  end
+
+  def self.defer_write(stream,dir,value)
+    box = Thread.current[WRITE_KEY]
+    return false unless box
+    raise WRITE_LIMIT if box[:msgs] >= WRITE_MSGS
+    room = WRITE_BYTES - box[:bytes]
+    n = string_bytes(value, room)
+    raise WRITE_LIMIT if n > room
+    raise WRITE_LIMIT if stream.waiting(dir) >= Stream::WAITING
+    box[:msgs] += 1
+    box[:bytes] += n
+    box[:items] << [stream,dir,snapshot(value)]
+    true
+  end
+
+  def self.flush_writes
+    box = Thread.current[WRITE_KEY]
+    Thread.current[WRITE_KEY] = nil
+    box&.[](:items)&.each { |stream,dir,value| stream.write_now(dir,value) }
+  end
+
   def run
     # discover i podobne API wołają skrypt z wnętrza już działającego run.
     # TracePoint z target_thread nie da się włączyć drugi raz; limit czasu zostaje ten zewnętrzny.
     return yield if @guard.enabled?
-    Timeout.timeout(0.15) { @guard.enable(target_thread: Thread.current) { yield } }
-  rescue Timeout::Error
-    error('Przekroczono limit czasu skryptu')
-  rescue StandardError, ScriptError, SystemStackError, SystemExit => e
-    error("#{e.class}: #{e.message}")
-    nil
+    outer = Thread.current[WRITE_KEY]
+    Thread.current[WRITE_KEY] = {msgs: 0, bytes: 0, items: []} unless outer
+    begin
+      Timeout.timeout(0.15) { @guard.enable(target_thread: Thread.current) { yield } }
+    rescue Timeout::Error
+      error('Przekroczono limit czasu skryptu')
+    rescue StandardError, ScriptError, SystemStackError, SystemExit => e
+      error("#{e.class}: #{e.message}")
+      nil
+    ensure
+      Scripts.flush_writes unless outer
+    end
   end
 
   def schedule(ms,repeat,&block)
@@ -42,7 +124,12 @@ module Scripts
       next unless @timers[id]
       run(&block)
       if repeat && @timers[id]
-        @timers[id] = @clock.after(ms,&tick)
+        wait = ms
+        # Zaległe odpalenia zlewają się w jedno, jak w przeglądarkach.
+        if @clock.limit && @clock.now + ms <= @clock.limit
+          wait = @clock.limit - @clock.now + ms
+        end
+        @timers[id] = @clock.after(wait,&tick)
       else
         @timers.delete(id)
       end
@@ -196,8 +283,23 @@ class Window
     end
   end
 
-  def changed(node,type,key)
-    @tab.dirty
+  attr_reader :pointer_lock_element
+  def lock_pointer(target)
+    return if target == @pointer_lock_element
+    if target && (!@clicking || hidden? || !document.contains(target))
+      return document.dispatch_event('pointerlockerror')
+    end
+    @pointer_lock_element = target
+    emit('pointer_lock',node: target&.uid)
+    document.dispatch_event('pointerlockchange')
+  end
+  def blur
+    lock_pointer(nil)
+    document.dispatch_event('blur')
+  end
+  def changed(node,type,key,fast: false)
+    fast ? @tab.patch(node,key) : @tab.dirty
+    lock_pointer(nil) if type == :child_list && @pointer_lock_element && !document.contains(@pointer_lock_element)
     observers.each do |observer,(target,subtree,opts)|
       next unless target == node || (subtree && target.contains(node))
       next unless opts.empty? || opts[type]
@@ -240,10 +342,16 @@ class Window
       when 'set_yaml'
         node(m[:node]).outer_yaml = m[:yaml]
       when 'event'
+        next blur if m[:type] == 'blur'
         target = node(m[:node])
         detail = m[:detail] || {}
         target.attributes['value'] = detail[:value] if detail.key?(:value)
-        target.dispatch_event(m[:type],detail)
+        begin
+          @clicking = m[:type] == 'click'
+          target.dispatch_event(m[:type],detail)
+        ensure
+          @clicking = false
+        end
       end
     end
   end

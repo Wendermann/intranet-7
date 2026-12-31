@@ -53,6 +53,9 @@ end
 
 class SymulacjaTest < Minitest::Test
   URL = '> proba me izbi'
+  def page
+    @core.catalog.pages.find { |p| p[:device] == 'pc6' && p[:word] == 'proba' } or flunk "Brak #{URL}"
+  end
   def setup
     @dir = Dir.mktmpdir
     @core = Core.new(@dir)
@@ -110,7 +113,7 @@ class SymulacjaTest < Minitest::Test
     refute_empty @net.learned['s1']
   end
   def test_certyfikat
-    @core.catalog.pages.first[:bad] = true
+    page[:bad] = true
     @tab.navigate(URL)
     @clock.advance(1000)
     assert_equal 'bad',@tab.state[:secure]
@@ -152,7 +155,7 @@ class SymulacjaTest < Minitest::Test
     @clock.advance(2000)
     refute $wykonano
     assert_equal 'error',@tab.state[:state]
-    @core.catalog.pages.first[:word] = "x\u00a0y\tz"
+    page[:word] = "x\u00a0y\tz"
     open_page("> x\u00a0y\tz me izbi")
     open_page('> 3.0.6.1.2:2:3')
     ["a\nb","\r","\xff".b,"\v","\f","\u0085","\u2028","\u2029"].each do |bad|
@@ -259,7 +262,7 @@ class SymulacjaTest < Minitest::Test
     v.set_timeout(11) { v.clear_interval(id) }
     v.request_animation_frame { calls << 'r' }
     @clock.advance(40)
-    assert_equal %w[i i r],calls
+    assert_equal %w[i r],calls
     node = v.document.create_element('canvas')
     node['w'],node['h'] = 3,1
     node.canvas.pixel(0,0,6)
@@ -298,3 +301,7 @@ require_relative 'exe'
 require_relative 'qemu'
 require_relative 'obciazenie'
 require_relative 'kod'
+require_relative 'telewizja'
+require_relative 'koncert'
+require_relative 'swiatynia'
+require_relative 'centrum'

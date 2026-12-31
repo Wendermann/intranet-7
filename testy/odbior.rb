@@ -1,5 +1,4 @@
 class SymulacjaTest
-  def page = @core.catalog.pages.first
   def second_tab
     @client.handle(t: 'new_tab',url: URL)
     @clock.advance(1300)
@@ -53,7 +52,7 @@ class SymulacjaTest
     beats = storage['beats']
     one.send_data('hej')
     @clock.advance(400)
-    assert_equal beats+2,storage['beats']
+    assert_equal beats+1,storage['beats']
     assert_equal 'Ty: hej',one.document.get_element_by_id('echo').text_content
     [one,two.view].each { |v| assert_equal 'hej',v.document.body.last_child.text_content }
     @tab.close
@@ -193,5 +192,78 @@ class SymulacjaTest
     button.add_event_listener('click') { flunk 'Nie zatrzymano obsługi' }
     button.click
     assert_equal 5,order.size
+  end
+
+  def test_przerwany_zapis_nie_zostawia_dziury
+    page[:server] = <<~RUBY
+      on_message do |c, value|
+        c.send_data(value)
+      end
+    RUBY
+    view = open_page
+    stream = @tab.stream
+    down = stream.instance_variable_get(:@channels)[:down]
+    seq = down[:seq]
+    orig = Crypto.method(:encrypt)
+    fired = false
+    Crypto.define_singleton_method(:encrypt) do |part|
+      if !fired && part.bytesize > 8
+        fired = true
+        raise Timeout::Error, 'injected'
+      end
+      orig.call(part)
+    end
+    begin
+      stream.write(:down, {'message'=>'dziura-' + 'Z'*200})
+    rescue Timeout::Error
+    ensure
+      Crypto.define_singleton_method(:encrypt, orig)
+    end
+    assert_equal seq, down[:seq]
+    assert_empty down[:pending]
+    view.send_data('po-dziurze')
+    @clock.advance(800)
+    assert_equal 'po-dziurze', view.document.get_element_by_id('echo').text_content
+  end
+
+  def test_limit_skryptu_nie_urywa_wysylania
+    page[:server] = <<~RUBY
+      on_message do |c, value|
+        if value == 'wolno'
+          t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          x = 0
+          while Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0 < 0.12
+            x += 1
+          end
+          c.send_data('po-limicie')
+        else
+          c.send_data(value)
+        end
+      end
+    RUBY
+    view = open_page
+    orig = Crypto.method(:encrypt)
+    Crypto.define_singleton_method(:encrypt) do |part|
+      sleep 0.05 if part.include?('po-limicie')
+      orig.call(part)
+    end
+    begin
+      view.send_data('wolno')
+      @clock.advance(800)
+    ensure
+      Crypto.define_singleton_method(:encrypt, orig)
+    end
+    assert_equal 'po-limicie', view.document.get_element_by_id('echo').text_content
+    view.send_data('dalej')
+    @clock.advance(800)
+    assert_equal 'dalej', view.document.get_element_by_id('echo').text_content
+  end
+
+  def test_zalegly_interval_zlewa_sie
+    n = 0
+    view = open_page
+    view.set_interval(5) { n += 1 }
+    @clock.advance(40)
+    assert_equal 1, n
   end
 end

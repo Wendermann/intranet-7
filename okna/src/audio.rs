@@ -8,16 +8,35 @@ use std::{
     sync::Arc,
 };
 
+mod hall;
 mod live;
+use hall::Hall;
 pub use live::Audio;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const RELEASE: f64 = 0.10;
 const TAIL: f64 = 0.65;
 const BANK: &str = "dzwiek/bank";
 
+/// Nagranie jednego dźwięku. `start` omija ciszę przed smyczkiem, `body` to miejsce,
+/// w którym dźwięk już brzmi: od niego zaczyna się nuta legato.
+struct Sample {
+    pcm: Vec<f32>,
+    start: f64,
+    body: f64,
+}
+impl Sample {
+    fn new(pcm: Vec<f32>) -> Self {
+        const STEP: usize = 220;
+        let power: Vec<_> = pcm.chunks(STEP).map(|c| c.iter().map(|x| x * x).sum::<f32>()).collect();
+        let smooth: Vec<_> = power.windows(4).map(|w| w.iter().sum::<f32>()).collect();
+        let top = smooth.iter().take(200).fold(0_f32, |a, b| a.max(*b));
+        let first = |part: f32| smooth.iter().position(|e| *e > top * part).unwrap_or(0) * STEP;
+        Self { start: first(0.08).saturating_sub(STEP) as f64, body: first(0.45) as f64, pcm }
+    }
+}
 struct Bank {
     index: Value,
-    cache: HashMap<String, Arc<Vec<f32>>>,
+    cache: HashMap<String, Arc<Sample>>,
 }
 fn number(v: &Value) -> Result<f64> {
     v.as_f64().ok_or_else(|| "oczekiwano liczby".into())
@@ -30,7 +49,7 @@ impl Bank {
             cache: HashMap::new(),
         })
     }
-    fn voice(&mut self, dir: &Path, n: &Value, rate: f64, tab: u64) -> Result<Voice> {
+    fn voice(&mut self, dir: &Path, n: &Value, rate: f64, tab: u64, hall: f32) -> Result<Voice> {
         let name = s(&n[2]);
         let pitch = number(&n[3])?.clamp(0., 127.);
         let entry = list(&self.index[name])
@@ -53,34 +72,52 @@ impl Bank {
             if data.len() < 2 {
                 return Err("pusta próbka".into());
             }
-            self.cache.insert(key.into(), Arc::new(data));
+            self.cache.insert(key.into(), Arc::new(Sample::new(data)));
         }
-        let pan: f32 = match name {
-            "skrzypce" | "skrzypce_spic" => -0.65,
-            "skrzypce_solo" => -0.25,
-            "altowki" => 0.18,
-            "wiolonczele" | "wiolonczele_pizz" => 0.54,
-            "kontrabas" => 0.7,
-            "flet" => -0.17,
-            "oboj" => 0.14,
-            "rog" => -0.4,
-            "harfa" => -0.76,
-            "kotly" => 0.32,
-            _ => 0.,
+        // Panorama i oddalenie od słuchacza (im dalej, tym więcej sali).
+        let (pan, far): (f32, f32) = match name {
+            "skrzypce" | "skrzypce_spic" => (-0.65, 0.8),
+            "skrzypce_solo" => (-0.25, 0.55),
+            "altowki" => (0.18, 0.9),
+            "wiolonczele" | "wiolonczele_pizz" => (0.54, 0.8),
+            "kontrabas" => (0.7, 0.7),
+            "flet" => (-0.17, 1.1),
+            "oboj" => (0.14, 1.1),
+            "rog" => (-0.4, 1.5),
+            "harfa" => (-0.76, 1.),
+            "kotly" => (0.32, 1.3),
+            _ => (0., 1.),
         };
         // Panorama nie powinna podbijać szczytu instrumentów na skrajach sceny.
-        let level = number(&n[4])?.clamp(0., 1.) as f32 * 1.87 / (1. + pan.abs()).sqrt();
+        let level = 1.87 / (1. + pan.abs()).sqrt();
+        let loud = number(&n[4])?.clamp(0., 1.) as f32;
+        let last = n[6].as_f64().map_or(loud, |x| x.clamp(0., 1.) as f32);
+        let soft = n[5].as_f64().unwrap_or(0.).clamp(0., 5.);
+        // Barwa: im ciszej grany dźwięk, tym mniej wysokich składowych.
+        let cut = n[7].as_f64().map_or(1., |x| {
+            let hz = 400. * 45f64.powf(x.clamp(0., 1.));
+            1. - (-std::f64::consts::TAU * hz / rate).exp()
+        });
         let start = number(&n[0])?;
         let duration = number(&n[1])?;
         if !(0.0..=14400.).contains(&start) || !(0.0..=3600.).contains(&duration) {
             return Err("nieprawidłowy czas nuty".into());
         }
+        let pcm = self.cache[key].clone();
         Ok(Voice {
             tab,
+            node: 0,
+            name: name.into(),
             start: (start * rate) as i64,
             end: ((start + duration + RELEASE) * rate) as i64,
             step: 44100. / rate * 2f64.powf((pitch - number(&entry["midi"])?) / 12.),
-            pcm: self.cache[key].clone(),
+            skip: if soft > 0. { pcm.body } else { pcm.start },
+            pcm,
+            rise: rate * soft.max(0.006),
+            loud: [loud, last - loud],
+            cut: cut as f32,
+            low: 0.,
+            hall: hall * far,
             level: [
                 level * (0.5 - pan * 0.5).sqrt(),
                 level * (0.5 + pan * 0.5).sqrt(),
@@ -90,19 +127,30 @@ impl Bank {
                 "harfa" | "wiolonczele_pizz" | "skrzypce_spic" | "kotly"
             ),
             gain: 1.,
+            aim: 1.,
             muted: false,
         })
     }
 }
 struct Voice {
     tab: u64,
+    node: u64,
+    name: String,
     start: i64,
     end: i64,
     step: f64,
-    pcm: Arc<Vec<f32>>,
+    pcm: Arc<Sample>,
+    skip: f64,
+    rise: f64,
+    /// Głośność na początku i jej zmiana do końca nuty.
+    loud: [f32; 2],
+    cut: f32,
+    low: f32,
+    hall: f32,
     level: [f32; 2],
     sustain: bool,
     gain: f32,
+    aim: f32,
     muted: bool,
 }
 impl Voice {
@@ -112,14 +160,14 @@ impl Voice {
     }
     fn read(&self, x: f64) -> f32 {
         let i = x as usize;
-        self.pcm[i] + (self.pcm[i + 1] - self.pcm[i]) * x.fract() as f32
+        self.pcm.pcm[i] + (self.pcm.pcm[i + 1] - self.pcm.pcm[i]) * x.fract() as f32
     }
     fn sample(&mut self, clock: i64, rate: f64) -> f32 {
         let age = (clock - self.start) as f64;
-        let mut x = age * self.step;
-        let len = (self.pcm.len() - 1) as f64;
+        let mut x = self.skip + age * self.step;
+        let len = (self.pcm.pcm.len() - 1) as f64;
         let mut value;
-        if self.sustain && (self.end - self.start) as f64 * self.step > len && x >= len * 0.65 {
+        if self.sustain && self.skip + (self.end - self.start) as f64 * self.step > len && x >= len * 0.65 {
             // Przenikanie końca pętli z początkiem stabilnego odcinka.
             x = len * 0.35 + (x - len * 0.35) % (len * 0.4);
             value = self.read(x);
@@ -132,11 +180,14 @@ impl Voice {
         } else {
             return 0.;
         }
-        self.gain = (self.gain + if self.muted { -0.003 } else { 0.003 }).clamp(0., 1.);
-        let env = (age / (rate * 0.006))
+        let aim = if self.muted { 0. } else { self.aim };
+        self.gain += (aim - self.gain).clamp(-0.003, 0.003);
+        let env = (age / self.rise)
             .min((self.end - clock) as f64 / (rate * RELEASE))
             .min(1.);
-        value * self.gain * env as f32
+        self.low += (value - self.low) * self.cut;
+        let loud = self.loud[0] + self.loud[1] * (age / (self.end - self.start) as f64) as f32;
+        self.low * loud * self.gain * env as f32
     }
 }
 
@@ -146,7 +197,10 @@ struct Mixer {
     pending: VecDeque<Voice>,
     voices: Vec<Voice>,
     muted: HashSet<u64>,
+    /// Głośność ustawiona przez stronę dla elementu i jego instrumentów (`*` = wszystkie).
+    gains: HashMap<(u64, u64), Value>,
     delay: [Vec<f32>; 2],
+    hall: Hall,
     tail: i64,
     limit: f32,
     playing: bool,
@@ -160,6 +214,8 @@ impl Mixer {
             pending: Default::default(),
             voices: vec![],
             muted: Default::default(),
+            gains: Default::default(),
+            hall: Hall::new(rate),
             delay: [0.071, 0.089].map(|t| vec![0.; (rate * t) as usize]),
             tail: 0,
             limit: 1.,
@@ -170,6 +226,18 @@ impl Mixer {
     fn queue(&mut self, notes: Vec<Voice>) {
         self.pending.extend(notes);
         self.pending.make_contiguous().sort_by_key(|v| v.start);
+    }
+    fn aim(&self, v: &Voice) -> f32 {
+        let part = |key: &str| {
+            let gains = self.gains.get(&(v.tab, v.node));
+            gains.and_then(|g| g[key].as_f64()).map_or(1., |x| x.clamp(0., 4.) as f32)
+        };
+        part("*") * part(&v.name)
+    }
+    fn mix(&mut self, gains: &HashMap<(u64, u64), Value>) {
+        self.gains = gains.clone();
+        let aims: Vec<_> = self.voices.iter().map(|v| self.aim(v)).collect();
+        self.voices.iter_mut().zip(aims).for_each(|(v, aim)| v.aim = aim);
     }
     fn busy(&self) -> bool {
         (self.playing || self.volume > 0.)
@@ -183,30 +251,33 @@ impl Mixer {
         while self.pending.front().is_some_and(|v| v.start <= self.clock) {
             let mut v = self.pending.pop_front().unwrap();
             v.muted = self.muted.contains(&v.tab);
-            if v.muted {
-                v.gain = 0.;
-            }
+            v.aim = self.aim(&v);
+            v.gain = if v.muted { 0. } else { v.aim };
             self.voices.push(v);
         }
         let mut out = [0.; 2];
+        let mut far = [0.; 2];
         self.voices.retain_mut(|v| {
             if v.end <= self.clock {
                 return false;
             }
             let x = v.sample(self.clock, self.rate);
             for i in 0..2 {
-                out[i] += x * v.level[i]
+                out[i] += x * v.level[i];
+                far[i] += x * v.level[i] * v.hall;
             }
             true
         });
         if !self.voices.is_empty() {
-            self.tail = self.clock + (TAIL * self.rate) as i64
+            let tail = if self.voices.iter().any(|v| v.hall > 0.) { hall::TAIL } else { TAIL };
+            self.tail = self.tail.max(self.clock + (tail * self.rate) as i64)
         }
+        let room = self.hall.frame(far);
         for (i, line) in self.delay.iter_mut().enumerate() {
             let slot = self.clock as usize % line.len();
             let echo = line[slot];
             line[slot] = out[i] + echo * 0.32;
-            out[i] += echo * 0.14;
+            out[i] += echo * 0.14 + room[i];
         }
         let peak = out[0].abs().max(out[1].abs());
         // Szybki atak, powrót proporcjonalny do wzmocnienia (6 dB/s).
@@ -230,11 +301,12 @@ pub fn render(input: &str, output: &str) -> Result<()> {
     let mut notes = vec![];
     for bar in bars {
         let offset = bar["t0"].as_f64().unwrap_or_default();
+        let hall = bar["hall"].as_f64().unwrap_or_default().clamp(0., 1.) as f32;
         if !(0.0..=14400.).contains(&offset) {
             return Err("nieprawidłowy czas taktu".into());
         }
         for n in list(if bar.is_object() { &bar["notes"] } else { bar }) {
-            let mut v = bank.voice(dir, n, rate, 0)?;
+            let mut v = bank.voice(dir, n, rate, 0, hall)?;
             v.shift((rate * offset) as i64);
             notes.push(v);
         }
@@ -303,7 +375,7 @@ mod tests {
             let duration = if drum { 2.2 } else { 0.8 };
             let n = json!([0, duration, name, pitch, 1]);
             let mut mix = Mixer::new(44100.);
-            mix.queue(vec![bank.voice(dir, &n, mix.rate, 1).unwrap()]);
+            mix.queue(vec![bank.voice(dir, &n, mix.rate, 1, 0.).unwrap()]);
             let pcm: Vec<_> = (0..(duration * mix.rate) as usize)
                 .map(|_| mix.frame()[0])
                 .collect();
@@ -322,11 +394,11 @@ mod tests {
         let mut mix = Mixer::new(44100.);
         let n = json!([0, 0.65, "flet", 60, 1]);
         mix.muted.insert(1);
-        mix.queue(vec![bank.voice(dir, &n, mix.rate, 1).unwrap()]);
+        mix.queue(vec![bank.voice(dir, &n, mix.rate, 1, 0.).unwrap()]);
         for _ in 0..40000 {
             assert_eq!(mix.frame(), [0.; 2]);
         }
-        let mut solo = bank.voice(dir, &n, mix.rate, 2).unwrap();
+        let mut solo = bank.voice(dir, &n, mix.rate, 2, 0.).unwrap();
         solo.shift(mix.clock);
         mix.queue(vec![solo]);
         let peak = (0..40000)
@@ -345,7 +417,7 @@ mod tests {
             let rows = list(entries);
             let pitch = &rows[rows.len() / 2]["midi"];
             let note = json!([0, 1, name, pitch, 1]);
-            mix.queue(vec![bank.voice(dir, &note, mix.rate, 1).unwrap()]);
+            mix.queue(vec![bank.voice(dir, &note, mix.rate, 1, 0.).unwrap()]);
         }
         let mut minimum = 1.0_f32;
         while mix.busy() {
@@ -358,6 +430,34 @@ mod tests {
         assert!(minimum < 1.);
     }
     #[test]
+    fn swell_tone_and_live_mix() {
+        let dir = Path::new("../dzwiek/bank");
+        let mut bank = Bank::load(dir).unwrap();
+        let mut power = |note: Value, gains: Option<Value>, from: usize| {
+            let mut mix = Mixer::new(44100.);
+            mix.queue(vec![bank.voice(dir, &note, mix.rate, 1, 0.).unwrap()]);
+            for _ in 0..from {
+                mix.frame();
+            }
+            if let Some(gains) = gains {
+                mix.mix(&HashMap::from([((1, 0), gains)]));
+                for _ in 0..2000 {
+                    mix.frame();
+                }
+            }
+            (0..8000).map(|_| mix.frame()[1].powi(2)).sum::<f32>()
+        };
+        let flat = json!([0, 2, "altowki", 62, 0.5]);
+        let plain = power(flat.clone(), None, 60000);
+        // Narastanie w trakcie nuty, ciemniejsza barwa i głośność zmieniana na żywo.
+        assert!(power(json!([0, 2, "altowki", 62, 0.1, 0.05, 0.5]), None, 60000) > 0.3 * plain);
+        assert!(power(json!([0, 2, "altowki", 62, 0.1, 0.05, 0.5]), None, 4000) < 0.15 * plain);
+        assert!(power(json!([0, 2, "altowki", 62, 0.5, null, null, 0.1]), None, 60000) < 0.8 * plain);
+        assert!(power(flat.clone(), Some(json!({"altowki":0.5})), 58000) < 0.3 * plain);
+        assert!(power(flat.clone(), Some(json!({"*":0.0})), 58000) < 0.05 * plain);
+        assert!(power(flat, Some(json!({"flet":0.0})), 58000) > 0.8 * plain);
+    }
+    #[test]
     fn limiter_and_pause() {
         let dir = Path::new("../dzwiek/bank");
         let mut bank = Bank::load(dir).unwrap();
@@ -365,7 +465,7 @@ mod tests {
         mix.queue(
             (0..40)
                 .map(|_| {
-                    bank.voice(dir, &json!([0, 1, "flet", 72, 1]), 44100., 1)
+                    bank.voice(dir, &json!([0, 1, "flet", 72, 1]), 44100., 1, 0.)
                         .unwrap()
                 })
                 .collect(),

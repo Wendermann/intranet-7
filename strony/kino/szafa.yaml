@@ -1,0 +1,52 @@
+---
+tag: body
+pan: none
+---
+tag: section
+id: hall
+lit: 0
+---
+tag: section
+id: bills
+pointer: none
+now: 0
+children:
+  - {tag: section, children: [{tag: b, text: Ósemka}, {tag: small, text: zaraz}]}
+  - {tag: section, children: [{tag: b, text: Dziesiątka}, {tag: small, text: potem}]}
+  - {tag: section, children: [{tag: b, text: Ćma na Księżycu}, {tag: small, text: potem}]}
+---
+tag: canvas
+id: sheet
+pointer: none
+w: 320
+h: 180
+---
+tag: section
+id: notice
+pointer: none
+children: [{tag: p, text: Kabina nawleka taśmę}]
+---
+tag: section
+id: coats
+pointer: none
+from: 0
+to: 0
+late: 9
+---
+tag: section
+id: tape
+pointer: none
+late: 0
+---
+tag: section
+id: zip
+vol: 4
+children: [{tag: p, text: Głośność 4 z 6}]
+---
+tag: section
+id: crowd
+---
+tag: p
+id: hint
+pointer: none
+text: 'Przeciągnij swoją ćmę albo stuknij miejsce, na które ma polecieć. Stuknięcie w nią to oklaski.'

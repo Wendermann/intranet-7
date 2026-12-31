@@ -42,9 +42,9 @@ module Crypto
   SHA_MEMO = {}
   def sha(text)
     key = text.to_s
-    key = -key unless key.frozen?
     hit = SHA_MEMO[key]
     return hit if hit
+    key = -key unless key.frozen?
     data = key.b
     n = data.bytesize
     data += "\x80".b
@@ -184,7 +184,7 @@ end
 
 class Clock
   attr_accessor :mode, :playing, :speed
-  attr_reader :now, :queue
+  attr_reader :now, :queue, :limit
   def initialize
     @now, @seq, @queue = 0.0, 0, []
     @mode, @playing, @speed = 'real', true, 1.0
@@ -198,12 +198,15 @@ class Clock
 
   def advance(ms, step: false)
     limit = now + ms
+    @limit = limit
     while queue.first && queue.first[0] <= limit
       @now, _, delivery, fn = queue.shift
       fn.call
       return if step && delivery
     end
     @now = limit
+  ensure
+    @limit = nil
   end
 
   def step

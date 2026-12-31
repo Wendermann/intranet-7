@@ -1,0 +1,103 @@
+---
+tag: body
+pan: none
+---
+tag: i
+id: calm
+---
+tag: section
+id: glass
+chan: 0
+ready: -1
+red: 60
+green: 120
+blue: 160
+---
+tag: section
+id: guide
+at: 0
+children:
+  - {tag: h1, text: Program na dziś}
+  - tag: section
+    busy: 0
+    on_click: jump(0)
+    children: [{tag: i, text: '0'}, {tag: b, text: Wiadomości}, {tag: small, text: '„Septet Dziś” bez przerwy'}]
+  - tag: section
+    busy: 0
+    on_click: jump(1)
+    children: [{tag: i, text: '1'}, {tag: b, text: Pogoda}, {tag: small, text: 'żaba na drabinie nie kłamie'}]
+  - tag: section
+    busy: 0
+    on_click: jump(2)
+    children: [{tag: i, text: '2'}, {tag: b, text: Plazma}, {tag: small, text: 'ta, do której nie trzeba telewizora'}]
+  - tag: section
+    busy: 0
+    on_click: jump(3)
+    children: [{tag: i, text: '3'}, {tag: b, text: W kablu}, {tag: small, text: 'jazda środkiem skrętki'}]
+  - tag: section
+    busy: 0
+    on_click: jump(4)
+    children: [{tag: i, text: '4'}, {tag: b, text: Kominek}, {tag: small, text: 'drewno dokłada widz'}]
+  - tag: section
+    busy: 0
+    on_click: jump(5)
+    children: [{tag: i, text: '5'}, {tag: b, text: Telezakupy}, {tag: small, text: 'tylko dziś i codziennie'}]
+  - tag: section
+    busy: 0
+    on_click: jump(6)
+    children: [{tag: i, text: '6'}, {tag: b, text: Demo}, {tag: small, text: 'septet demo-team pozdrawia'}]
+---
+tag: section
+id: ring
+at: 0
+---
+tag: canvas
+id: screen
+pointer: none
+w: 128
+h: 128
+---
+tag: section
+id: show
+pointer: none
+kind: none
+---
+tag: canvas
+id: photo
+pointer: none
+w: 96
+h: 60
+scale: 2.1
+pic: -1
+---
+tag: canvas
+id: static
+pointer: none
+w: 64
+h: 64
+---
+tag: section
+id: names
+pointer: none
+children:
+  - {tag: b, text: Wiadomości}
+  - {tag: b, text: Pogoda}
+  - {tag: b, text: Plazma}
+  - {tag: b, text: W kablu}
+  - {tag: b, text: Kominek}
+  - {tag: b, text: Telezakupy}
+  - {tag: b, text: Demo}
+---
+tag: section
+id: talk
+pointer: none
+children: [{tag: p, from: 0, till: 999, text: Szukam nadajnika}]
+---
+tag: p
+id: key
+vol: 4
+text: Głośność 4 z 6
+---
+tag: p
+id: hint
+text: Potrząśnij kulą albo przekręć cokół, a śnieg opadnie na innym kanale

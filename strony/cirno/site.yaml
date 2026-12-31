@@ -1,0 +1,14 @@
+name: '7'
+description: Kapliczka na jeziorze we mgle. Siedem i dwa to dziewięć, wchodzić ostrożnie, ślisko.
+pages:
+  - word: '7'
+    title: Kapliczka Najsilniejszej ⑨
+    description: Mini shrine Cirno. Żaby do zamrożenia, lekcja liczenia i miejsce na drobiazg w lodzie.
+    ring: true
+    file: jezioro.yaml
+    preamble: szron.yaml
+    preamble_style: szron.rs
+    preamble_until: load
+    programs: [skok.exe]
+    scripts: [obrazki.rb, jezioro.rb]
+    styles: [jezioro.rs]

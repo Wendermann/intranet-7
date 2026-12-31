@@ -7,7 +7,10 @@ use serde_json::Value;
 use std::{cell::RefCell, collections::HashMap, f32::consts::TAU};
 mod controls;
 mod marker;
+mod picture;
+mod score;
 mod shapes;
+mod space;
 mod typecase;
 pub use controls::{decode, number};
 
@@ -37,6 +40,8 @@ pub struct Hit {
     pub frame: Frame2,
     pub rect: Rect,
     pub pixels: Vec2,
+    /// Okienko `crop`, poza którym elementu nie widać i nie da się w niego trafić.
+    pub crop: Rect,
 }
 impl Hit {
     pub fn local(self, p: Pos2) -> Vec2 {
@@ -44,7 +49,7 @@ impl Hit {
             * self.pixels
     }
     pub fn contains(self, p: Pos2) -> bool {
-        self.rect.contains(self.frame.inverse(p).to_pos2())
+        self.crop.contains(p) && self.rect.contains(self.frame.inverse(p).to_pos2())
     }
 }
 /// Element trzymany myszą albo dwoma palcami na płytce.
@@ -102,6 +107,7 @@ pub struct View {
     pub born: HashMap<u64, f32>,
     pub fields: HashMap<u64, (u64, String)>,
     pub images: HashMap<u64, TextureHandle>,
+    pub scores: score::Scores,
 }
 impl View {
     pub fn advance(&mut self, dt: f32) {
@@ -153,13 +159,14 @@ pub struct Scene<'a> {
     area: Rect,
     v: &'a View,
     f: Frame2,
-    stack: Vec<Frame2>,
+    stack: Vec<(Frame2, Rect)>,
     pub hits: Vec<Hit>,
     pub lens: Option<(Rect, f32)>,
     anchors: HashMap<String, Pos2>,
     ties: Vec<(String, String, Stroke)>,
     tint: HashMap<u64, Color32>,
     budget: usize,
+    space: Option<space::Space>,
 }
 impl<'a> Scene<'a> {
     pub fn new(p: Painter, area: Rect, v: &'a View, lens: Option<(Rect, f32)>) -> Self {
@@ -183,6 +190,7 @@ impl<'a> Scene<'a> {
             ties: vec![],
             tint: HashMap::new(),
             budget: 60000,
+            space: None,
         }
     }
     pub fn finish(&self) {
@@ -203,7 +211,9 @@ impl<'a> Scene<'a> {
             ));
         }
         if live && node != 0 {
-            self.hits.push(Hit { node, frame: f, rect: r, pixels })
+            let clip = self.p.clip_rect();
+            let crop = if clip == self.area { Rect::EVERYTHING } else { clip };
+            self.hits.push(Hit { node, frame: f, rect: r, pixels, crop })
         }
     }
     pub fn simple(&mut self, root: &Value) {
@@ -274,6 +284,14 @@ impl Stage for Scene<'_> {
         }
         *at
     }
+    fn loud(&self, node: u64, name: &str, ago: f32) -> f32 {
+        self.v.animated.set(true);
+        self.v.scores.loud(node, name, ago)
+    }
+    fn pitch(&self, node: u64, name: &str, ago: f32) -> f32 {
+        self.v.animated.set(true);
+        self.v.scores.pitch(node, name, ago)
+    }
     fn rise(&self, node: u64, seconds: f32) -> f32 {
         let age = self.v.time - self.v.born.get(&node).copied().unwrap_or(self.v.time);
         if age < seconds {
@@ -296,11 +314,24 @@ impl Stage for Scene<'_> {
                 return self.v.time;
             }
             "wheel" => return self.v.wheel,
+            "camera" | "fog" | "sun" | "light" | "block" | "beam" | "spire" | "ball" | "cage"
+            | "spark" | "panel" | "label" | "show" => self.spatial(name, a, c),
             "mouse_x" => return f.inverse(self.v.mouse).x,
             "mouse_y" => return f.inverse(self.v.mouse).y,
-            "pop" => self.f = self.stack.pop().unwrap(),
+            "pop" => {
+                let (outer, clip) = self.stack.pop().unwrap();
+                self.f = outer;
+                self.p.set_clip_rect(clip);
+            }
+            "crop" => {
+                self.stack.push((f, self.p.clip_rect()));
+                let half = vec2(n(2), n(3)).abs() * 0.5;
+                let corners = [vec2(-half.x, -half.y), vec2(half.x, -half.y), half, vec2(-half.x, half.y)];
+                let hole = Rect::from_points(&corners.map(|v| f.point(xy(0) + v)));
+                self.p.set_clip_rect(self.p.clip_rect().intersect(hole));
+            }
             "group" | "orbit" | "depth" => {
-                self.stack.push(f);
+                self.stack.push((f, self.p.clip_rect()));
                 self.f = match name {
                     "group" => f.child(xy(0), n(2), n(3)),
                     "orbit" => f.child(Vec2::angled(n(1)) * n(0), 0., 1.),
@@ -352,8 +383,11 @@ impl Stage for Scene<'_> {
             "quad" => {
                 self.p.add(Shape::convex_polygon([0, 2, 4, 6].map(pt).to_vec(), c, Stroke::NONE));
             }
+            "globe" => self.globe(a, c),
+            "drape" => self.drape(a, c),
             "fade" => self.fade([0, 2, 4, 6].map(pt), a[8].ink(), c),
             "limb" => self.limb(pt(0), n(2) * z, pt(3), n(5) * z, c),
+            "canopy" => self.canopy(a),
             "tie" => self.ties.push((a[0].text().into(), a[1].text().into(), Stroke::new(n(2) * z, c))),
             "polygon" | "star" | "rock" => {
                 self.solid(pt(0), n(2) * z, n(3).clamp(3., 96.) as usize, name, n(4), c)

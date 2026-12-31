@@ -30,7 +30,7 @@ type Cards = HashMap<u64, Vec2>;
 fn draw(program: &Program, view: &View, root: &Value) -> Cards {
     let ctx = Context::default();
     let mut out = Cards::new();
-    let _ = ctx.run_ui(RawInput::default(), |ui| {
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
         let area = Rect::from_min_size(Pos2::ZERO, SIZE);
         let mut scene = Scene::new(ui.painter().clone(), area, view, None);
         assert!(program.draw(root, &mut scene).unwrap().is_empty());
@@ -41,6 +41,7 @@ fn draw(program: &Program, view: &View, root: &Value) -> Cards {
             }
         }
     });
+    output.textures_delta.clear();
     out
 }
 /// Żadna widoczna kartka nie skacze i nie wchodzi na sąsiednią. Zwraca najdłuższy krok.
@@ -126,7 +127,7 @@ fn cast(program: &Program, view: &View, turn: f32) -> Vec<(u64, f32)> {
         "a":{"turn":turn,"older":2000,"newer":2000},"c":(0..30).map(sign).collect::<Vec<_>>()}]});
     let ctx = Context::default();
     let mut out = vec![];
-    let _ = ctx.run_ui(RawInput::default(), |ui| {
+    let mut output = ctx.run_ui(RawInput::default(), |ui| {
         let area = Rect::from_min_size(Pos2::ZERO, SIZE);
         let mut scene = Scene::new(ui.painter().clone(), area, view, None);
         assert!(program.draw(&root, &mut scene).unwrap().is_empty());
@@ -140,6 +141,7 @@ fn cast(program: &Program, view: &View, turn: f32) -> Vec<(u64, f32)> {
             }
         }
     });
+    output.textures_delta.clear();
     out
 }
 #[test]

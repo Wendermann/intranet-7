@@ -1,0 +1,13 @@
+name: Łąka
+description: Siedem balonów, orkiestra ze zwierząt i jeden koncert, który gra się sam.
+pages:
+  - word: koncert
+    title: Koncert na siedem balonów
+    description: Koncert skrzypcowy na żywo z siedmiu balonów. Kto gra głośno, temu palnik świeci. Bez przewijania.
+    ring: true
+    file: laka.yaml
+    preamble: palnik.yaml
+    preamble_style: palnik.rs
+    preamble_until: load
+    scripts: [laka.rb]
+    styles: [laka.rs]

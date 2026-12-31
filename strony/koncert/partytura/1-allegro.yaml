@@ -1,0 +1,410 @@
+# Motto: siedem dźwięków gamy d-moll, każdy raz (d f a cis b g e), a tam, gdzie w takcie
+# wypada ósma ósemka, jest cisza. Plan tonacji części to też motto: d F a cis B g e.
+# Dźwięk d6, czyli ósmy stopień, nie pada nigdzie przed ostatnią stroną finału.
+title: I. Allegro energico
+meter: 4/4
+balance: {solo: 1.0, fl: 0.78, ob: 0.74, cor: 0.86, vn1: 0.76, vn2: 0.64, sp: 0.6, va: 0.7, vc: 0.74, pz: 0.62, cb: 0.64, ar: 0.42, ti: 0.5}
+figures:
+  odbicie: "- 0+1 /8'"
+  odb: "- 0 /8'"
+  fala: "0 1 2 3 4 3 2 1 /8"
+  pol: "0 1 2 3 /8"
+  warkocz: "0 2 1 3 2 1 2 1 /16"
+sections:
+  - name: Wstęp
+    label: Motto rośnie o jeden dźwięk na takt
+    bars: 7
+    tempo: 132
+    voices:
+      va: |
+        p d3/8' f3' a3' f3' d3' f3' a3' f3' | d3' f3' a3' f3' d3' f3' a3' f3' |
+        < d3' f3' a3' e3' g3' e3' c#3' e3' | d3' f3' a3' e3' g3' e3' c#3' e3' |
+        d3' f3' a3' e3' g3' e3' c#3' e3' | ff d3! f3! a3! c#4! bb3! g3! e3! r | pp [c#3 g3]/1 |
+      vn2: |
+        r/1 | r/1 | r/1 | r/1 | mf d4/8 f4 a4 c#5 bb4 g4 r/4 | ff d4/8! f4! a4! c#5! bb4! g4! e4! r | pp e4/1 |
+      vn1: |
+        r/1 | r/1 | r/1 | r/1 | f d5/8 f5 a5 c#6 bb5 g5 r/4 | ff d5/8! f5! a5! c#6! bb5! g5! e5! r | r/1 |
+      fl: |
+        r/1 | r/1 | r/1 | mf d5/8 f5 a5 c#6 bb5 r/4. | f d5/8 f5 a5 c#6 bb5 g5 r/4 | ff d5/8! f5! a5! c#6! bb5! g5! e5! r | r/1 |
+      ob: |
+        r/1 | r/1 | mf d4/8 f4 a4 c#5 r/2 | d4/8 f4 a4 c#5 bb4 r/4. | r/1 | ff d5/8! f5! a5! c#6! bb5! g5! e5! r | r/1 |
+      cor: |
+        r/1 | mf d3/8 f3 a3 r r/2 | r/1 | r/1 | r/1 | ff d3/8! f3! a3! c#4! bb3! g3! e3! r | r/1 |
+      vc: |
+        r/1 | r/1 | r/1 | r/1 | r/1 | ff d3/8! f3! a3! c#4! bb3! g3! e3! r | r/1 |
+      pz: |
+        mp d2/4 r a2 r | d2 r a2 r | d2 r a2 r | mf d2 r a2 r | d2 r a2 r | r/1 | r/1 |
+      cb: |
+        p d2/1 | d2/1 | d2/1 < | d2/1 | d2/1 | ff d2/8! f2! a2! c#3! bb2! g2! e2! r | r/1 |
+      ti: |
+        r/1 | r/1 | r/1 | pp d2/1%32 < | d2/1%32 | f d2/4! r r/2 | pp a2/2%32 > ppp r/2 |
+
+  - name: Temat
+    label: Solista podejmuje motto
+    bars: 7
+    tempo: 132
+    voices:
+      solo: |
+        f (d5/4. f5/8 a5/4 c#6/4) | (bb5/4. g5/8) e5/4. r/8 | (f5/4 e5/8 d5) c#5/4 e5/4 | a4/2 a5/4. r/8 |
+        (bb5/4. a5/8 g5/4 f5/4) | (e5/8 f5 g5 e5) c#5/4 e5/4 | d5/2. r/4 |
+      vn2: |
+        mf [f4 a4]/2.@odbicie [e4 g4]/4@odbicie | [d4 g4]/2@odbicie [e4 g4]/2@odbicie | [f4 a4]/2@odbicie [e4 g4]/2@odbicie |
+        [f4 a4]/2@odbicie [e4 a4]/2@odbicie | [g4 bb4]/1@odbicie | [g4 bb4]/2@odbicie [e4 g4]/2@odbicie | [f4 a4]/2.@odbicie r/4 |
+      va: |
+        mf d4/2.@odb c#4/4@odb | bb3/2@odb c#4/2@odb | d4/2@odb c#4/2@odb | d4/2@odb c#4/2@odb | d4/1@odb | d4/2@odb c#4/2@odb | d4/2.@odb r/4 |
+      pz: |
+        mp d3/4 r d3 a2 | g2 r a2 r | f2 r e2 r | a2 r a2 r | g2 r f2 r | e2 r a2 r | d2 r a2 r |
+      cb: |
+        p d2/2. a1/4 | g1/2 a1 | f2 e2 | a1 a1 | g1 f2 | e2 a1 | d2/2. r/4 |
+      ob: |
+        r/1 | r/1 | r/1 | r/1 | r/1 | r/1 | r/2 < mf (a5/8 g5 f5 e5) f |
+
+  - name: Tutti
+    label: Cała orkiestra powtarza temat
+    bars: 7
+    tempo: 134
+    voices:
+      vn1: |
+        ff (d5/4. f5/8) a5/4! c#6/4! | (bb5/4. g5/8) e5/4.! r/8 | (f5/4 e5/8 d5) c#5/4! e5/4! | a4/2 a5/4.! r/8 |
+        (bb5/4. a5/8) g5/4! f5/4! | (e5/8 f5 g5 e5) c#5/4! e5/4! | d5/2. r/4 |
+      vn2: |
+        ff (d4/4. f4/8) a4/4! c#5/4! | (bb4/4. g4/8) e4/4.! r/8 | (f4/4 e4/8 d4) c#4/4! e4/4! | a3/2 a4/4.! r/8 |
+        (bb4/4. a4/8) g4/4! f4/4! | (e4/8 f4 g4 e4) c#4/4! e4/4! | f4/2. r/4 |
+      ob: |
+        ff (d5/4. f5/8) a5/4 c#6/4 | (bb5/4. g5/8) e5/4. r/8 | (f5/4 e5/8 d5) c#5/4 e5/4 | a4/2 a5/4. r/8 |
+        (bb5/4. a5/8) g5/4 f5/4 | (e5/8 f5 g5 e5) c#5/4 e5/4 | d5/2. r/4 |
+      fl: |
+        f a5/2. g5/4 | g5/2 g5/4. r/8 | a5/2 g5/2 | a5/2 e5/4. r/8 | g5/2 bb5/2 | bb5/2 g5/2 | f5/2. r/4 |
+      va: |
+        f [f3 a3]/2.%8 [e3 g3]/4%8 | [g3 bb3]/2%8 [g3 c#4]%8 | [a3 d4]%8 [g3 c#4]%8 | [a3 d4]%8 [a3 c#4]%8 | [bb3 d4]/1%8 |
+        [bb3 d4]/2%8 [g3 c#4]%8 | [bb3 d4]/2. r/4 |
+      vc: |
+        ff d3/8 a2 d3 a2 d3 a2 c#3 a2 | g2 bb2 d3 bb2 a2 c#3 e3 c#3 | f3 d3 a2 d3 e3 c#3 a2 c#3 | a2 d3 f3 d3 a2 c#3 e3 a3 |
+        g3 d3 bb2 d3 f3 d3 bb2 d3 | e3 bb2 g2 bb2 a2 c#3 e3 a2 | bb2/2. r/4 |
+      cb: |
+        ff d2/4 d2 d2 a1 | g1/2 a1 | f2 e2 | a1 a1 | g1 f2 | e2 a1 | bb1/2. r/4 |
+      cor: |
+        f a3/2. a3/4 | bb3/2 a3 | a3 a3 | a3 e3 | d4 d4 | bb3 a3 | bb3/2. r/4 |
+      ti: |
+        f d2/4 r/8 d2 d2/4 a2 | r/2 a2/4 a2 | d2 r a2 r | a2/4. a2/8 a2/2%32 | r/1 | r/2 a2/8 a2 a2/4 | r/1 |
+
+  - name: Łącznik
+    bars: 5
+    tempo: 132 132 132 130 126 > 112
+    voices:
+      solo: |
+        f (bb4/16 d5 f5 bb5 a5 bb5 f5 d5) (c5 d5 f5 d5 bb4 c5 d5 bb4) |
+        (bb4 c5 e5 g5 f#5 g5 e5 c5) (bb4 c5 e5 c5 g4 a4 bb4 g4) |
+        (a4 c5 e5 a5 g#5 a5 e5 c5) (b4 c5 e5 c5 a4 b4 c5 a4) |
+        (f4 a4 d5 f5 e5 f5 d5 a4) (g4 b4 d5 f5 e5 f5 d5 b4) |
+        (c5 e5 g5 bb5 a5 bb5 g5 e5) > (c5/8 e5 g5 bb5) mp |
+      vn2: |
+        mp [d4 f4]/1 | [e4 g4]/1 | [e4 a4]/1 | [f4 a4]/2 [f4 b4]/2 | [e4 bb4]/1 > pp |
+      va: |
+        mp bb3/1 | c4/1 | c4/1 | d4/1 | c4/2 > g3/2 pp |
+      vc: |
+        mp bb2/1 | bb2/1 | a2/1 | d3/2 g2/2 | c3/2 > c3/2 pp |
+      pz: |
+        mf bb2/4 r r/2 | bb2/4 r r/2 | a2/4 r r/2 | d2/4 r g2 r | c3 r c2 r |
+      ob: |
+        mf (bb4/4. d5/8 f5/4.) r/8 | r/1 | (a4/4. c5/8 e5/4.) r/8 | r/1 | r/1 |
+      fl: |
+        r/1 | mf (c5/4. e5/8 g5/4.) r/8 | r/1 | (d5/4. f5/8 g5/4.) r/8 | r/1 |
+
+  - name: Drugi temat
+    label: Motto do góry nogami, w F-dur
+    bars: 8
+    tempo: 112 114 116 116 118 116 108 100 > 112
+    voices:
+      solo: |
+        mp (c6/2. < a5/4) mf | (f5/2 > d5/2) mp | (e5/4 < g5/4 bb5/2) f | (a5/2 c6/4 a5/4) |
+        (bb5/2 > g5/4 d5/4) mp | (e5/4. < f5/8 g5/4 bb5/4) mf | (a5/4 f5/4) (g5/4. > e5/8) p | f5/2. r/4 |
+      ar: |
+        mp [f2 c3 f3 a3 c4]/1@fala | [bb2 f3 bb3 d4 f4]/1@fala | [e3 g3 bb3 c4 g4]/1@fala | [f3 a3 c4 f4]/2@pol [f#3 a3 c4 d4]/2@pol |
+        [g2 d3 g3 bb3 d4]/1@fala | [c3 g3 bb3 e4 g4]/1@fala | [c3 a3 c4 f4]/2@pol [c3 g3 bb3 e4]/2@pol | [f2 c3 f3 a3 c4]/1@fala |
+      vn2: |
+        mp a4/1 | bb4/1 | bb4/1 | a4/1 | bb4/1 | bb4/1 | (a4/2 bb4/2) | a4/2. r/4 |
+      va: |
+        mp f4/1 | f4/1 | e4/1 | (f4/2 d4/2) | d4/1 | e4/1 | (f4/2 e4/2) | f4/2. r/4 |
+      vc: |
+        p (f3/2. g3/8 a3/8) | (bb3/2. a3/8 bb3/8) | (c4/2 g3/2) | (a3/2 c4/2) | (d4/2 bb3/4 g3/4) | (c4/2. bb3/4) | (a3/2 bb3/4 g3/4) | a3/2. r/4 |
+      cb: |
+        p f2/1 | bb1/1 | e2/1 | f2/2 f#2/2 | g2/1 | c2/1 | c2/1 | f2/2. r/4 |
+
+  - name: Flet śpiewa
+    bars: 4
+    tempo: 116 118 120 124 > 130
+    voices:
+      fl: |
+        f (c6/2. a5/4) | (f5/2 d5/2) | (e5/4 g5/4 bb5/2) | (a5/2 c6/4 a5/4) |
+      ob: |
+        mf r/2 (c5/4 f4/4) | (bb4/2 f4/2) | (g4/4 e4 g4/2) | (f4/2 e4/4 f4/4) |
+      solo: |
+        p [f4 a4 c5 f5]/2@warkocz [f4 a4 c5 f5]/2@warkocz | [d4 f4 bb4 d5]/2@warkocz [f4 bb4 d5 f5]/2@warkocz |
+        [e4 g4 bb4 e5]/2@warkocz < [g4 bb4 c5 e5]/2@warkocz | [f4 a4 c5 f5]/2@warkocz [a4 c5 e5 a5]/2@warkocz f |
+      ar: |
+        mp [f2 c3 f3 a3 c4]/1@fala | [bb2 f3 bb3 d4 f4]/1@fala | [e3 g3 bb3 c4 g4]/1@fala | [f3 a3 c4 f4]/2@pol [f3 a3 c4 e4]/2@pol |
+      vc: |
+        p (a3/2 f3/2) | (d3/2 bb2/2) | c3/1 | (f3/2 a2/2) |
+      cb: |
+        p f2/1 | bb1/1 | e2/1 | f2/2 a2/2 |
+
+  - name: Zamknięcie
+    bars: 4
+    tempo: 134
+    voices:
+      solo: |
+        f (d5/16 e5 f5 g5 a5 bb5 c6 bb5) (a5 g5 f5 e5 d5 c5 bb4 a4) | (g4 a4 bb4 c5 d5 e5 f5 e5) g5^a5/2 < ff | f5/4! r r/2 | r/1 |
+      vn1: |
+        r/1 | r/1 | ff f4/8! a4! c5! e5! d5! bb4! g4! r | [g#4 e5]/4! r r/2 |
+      vn2: |
+        mf [f4 bb4]/1 | [e4 bb4]/1 < | ff f4/8! a4! c5! e5! d5! bb4! g4! r | [b3 e4]/4! r r/2 |
+      va: |
+        mf d4/1 | c4/1 < | ff f3/8! a3! c4! e4! d4! bb3! g3! r | [g#3 d4]/4! r r/2 |
+      vc: |
+        mf bb2/1 | c3/1 < | ff f3/8! a3! c4! e4! d4! bb3! g3! r | e3/4! r pp e2/2 |
+      cb: |
+        mf bb1/1 | c2/1 < | ff f2/8! a2! c3! e2! d2! bb1! g1! r | e2/4! r pp e1/2 |
+      ob: |
+        mf (d5/2 f5/2) | (e5/2 < bb5/2) | ff f4/8! a4! c5! e5! d5! bb4! g4! r | g#4/4! r r/2 |
+      cor: |
+        r/1 | mf c4/1 < | ff f3/8! a3! c4! e4! d4! bb3! g3! r | e3/4! r r/2 |
+      ti: |
+        r/1 | r/2 mp a2/2%32 < | f a2/4! r r/2 | r/1 |
+
+  - name: Przetworzenie w a-moll
+    label: "Przetworzenie: kanon skrzypiec, oboju i fletu"
+    bars: 4
+    tempo: 118
+    voices:
+      solo: |
+        p (a3/4. < c4/8 e4/4 g#4/4) | mp (f4/4. > d4/8 b3/4.) p r/8 | (c4/4 b3/8 a3) g#3/4 b3/4 | < (a3/8 c4 e4 a4) (g#4 c5 d#5 f#5) f |
+      ob: |
+        r/1 | p (a4/4. < c5/8 e5/4 g#5/4) | mp (f5/4. > d5/8 b4/4.) p r/8 | < c5/1 f |
+      fl: |
+        r/1 | r/1 | p (a5/4. < c6/8 e6/4 g#6/4) mp | < (e6/2 d#6/2) f |
+      va: |
+        p [c3 e3]/2. [d3 e3]/4 | [d3 a3]/2 [d3 g#3] | [c3 a3] [d3 g#3] | < [c3 e3] [c3 f#3] mf |
+      vc: |
+        p a2/2. e2/4 | f2/2 e2 | a2 e2 | < a2 g#2 mf |
+      pz: |
+        p a2/4 r r/2 | f2/4 r e2 r | a2 r e2 r | a2 r g#2 r |
+
+  - name: Burza w cis-moll
+    label: "cis-moll: motto w basach"
+    sky: storm
+    bars: 6
+    tempo: 134 136 138 138 136 126 > 112
+    voices:
+      solo: |
+        f (c#5/16 e5 g#5 c#6 c6 c#6 g#5 e5) (g#4 c#5 e5 g#5 f#5 g#5 d#5 c5) |
+        (a5 f#5 c#5 a4 g#4 a4 c#5 f#5) (d#5 f#5 g#5 c6 g#5 f#5 d#5 c5) | c#5/4! r r/2 | r/1 |
+        ff (a4/16 c#5 e5 a5 g#5 a5 e5 c#5) (e5 a5 c#6 a5 e5 c#5 a4 e4) | > (f4 a4 c5 eb5 f5 a5 c6 a5) (f5/8 eb5 c5 a4) mp |
+      vc: |
+        ff (c#3/4. e3/8) g#3/4! c4/4! | (a3/4. f#3/8) d#3/4.! r/8 | c#3/8 g#2 c#3 e3 g#3 e3 c3 g#2 | a2 c#3 f#3 c#3 g#2 c3 d#3 f#3 |
+        a3/2 e3/2 | > f3/2 c3/2 p |
+      cb: |
+        ff (c#2/4. e2/8) g#2/4! c3/4! | (a2/4. f#2/8) d#2/4.! r/8 | c#2/2 g#1/2 | a1/2 g#1/2 | a1/1 | > f2/1 p |
+      cor: |
+        f (c#3/4. e3/8) g#3/4 c4/4 | (a3/4. f#3/8) d#3/4. r/8 | g#3/2. g#3/4 | f#3/2 g#3/2 | a3/1 | > a3/1 pp |
+      vn1: |
+        mf g#4/8' r g#4' r g#4' r g#4' r | a4' r a4' r g#4' r g#4' r | ff (c#5/4. e5/8) g#5/4! c6/4! | (a5/4. f#5/8) d#5/4.! r/8 |
+        (c#6/4. a5/8) e5/2 | > (c6/4. a5/8) eb5/2 p |
+      vn2: |
+        mf e4/8' r e4' r e4' r d#4' r | f#4' r f#4' r d#4' r f#4' r | f g#4/2. f#4/4 | f#4/2 d#4/2 | [c#4 e4]/1 | > [c4 eb4]/1 pp |
+      va: |
+        mf c#4/8' r c#4' r c#4' r c4' r | c#4' r c#4' r c4' r c4' r | f [c#4 e4]/2.%8 [c4 d#4]/4%8 | [a3 c#4]/2%8 [g#3 c4]%8 | a3/1 | > a3/1 pp |
+      fl: |
+        r/1 | r/1 | ff (c#5/4. e5/8) g#5/4 c6/4 | (a5/4. f#5/8) d#5/4. r/8 | (c#6/4. a5/8) e5/2 | > (c6/4. a5/8) eb5/2 p |
+      ob: |
+        r/1 | r/1 | f g#4/2. g#4/4 | f#4/2 f#4/4. r/8 | e5/1 | > eb5/1 pp |
+      ti: |
+        f r/2 r/4 d2/4 | r/1 | r/1 | r/1 | mf a2/4 r a2/2%32 > | r/1 p |
+
+  - name: Wspomnienie w B-dur
+    label: Róg pamięta drugi temat
+    bars: 5
+    tempo: 104 104 104 108 112 > 126
+    voices:
+      cor: |
+        ff (f4/2. d4/4) | (bb3/2 g3/2) | (a3/4 c4/4 eb4/2) | > d4/1 p | r/1 |
+      solo: |
+        r/2 p (f5/8 < g5 a5 bb5) | mf (c6/4 bb5/4 > g5/2) mp | (a5/4. g5/8 f5/4 eb5/4) | (d5/2 < f5/4 bb5/4) | mf (a5/2 f#5/4 d5/4) f |
+      ar: |
+        mp [bb2 f3 bb3 d4]/2@pol [bb2 f3 bb3 d4]/2@pol | [eb3 g3 bb3 eb4]/2@pol [eb3 g3 bb3 g4]/2@pol | [f2 c3 eb3 a3]/2@pol [f3 a3 c4 eb4]/2@pol |
+        [bb2 f3 bb3 d4]/2@pol [bb2 f3 bb3 d4]/2@pol | [d3 f#3 a3 c4]/2@pol < [d3 a3 c4 f#4]/2@pol f |
+      vn2: |
+        p d4/1 | eb4/1 | eb4/1 | d4/1 | c4/1 < mf |
+      va: |
+        p bb3/1 | bb3/1 | a3/1 | bb3/1 | a3/1 < mf |
+      vc: |
+        p f3/1 | g3/1 | f3/1 | f3/1 | f#3/1 < mf |
+      cb: |
+        p bb1/1 | eb2/1 | f2/1 | bb1/1 | d2/1 |
+
+  - name: Stretto w g-moll
+    label: "g-moll: czterogłosowy kanon na motcie"
+    bars: 5
+    tempo: 134 134 136 136 138
+    voices:
+      vc: |
+        f (g2/4. bb2/8) d3/4! f#3/4! | (eb3/4. c3/8) a2/4. r/8 | (bb2/4 a2/8 g2) f#2/4 a2/4 | (bb2/4 c3/8 bb2) a2/2 | (bb2/4 a2/8 g2) f#2/4 d2/4 |
+      cb: |
+        mf r/1 | r/1 | g1/2 d2/2 | eb2/2 d2/2 | eb2/2 d2/2 |
+      va: |
+        r/1 | f (g3/4. bb3/8) d4/4! f#4/4! | (eb4/4. c4/8) a3/4. r/8 | (bb3/4 a3/8 g3) f#3/4 a3/4 | (bb3/4 c4/8 bb3) a3/2 |
+      vn1: |
+        r/1 | r/1 | f (g4/4. bb4/8) d5/4! f#5/4! | (eb5/4. c5/8) a4/4. r/8 | (bb4/4 a4/8 g4) f#4/4 a4/4 |
+      ob: |
+        r/1 | r/1 | r/1 | f (g4/4. bb4/8) d5/4 f#5/4 | (eb5/4. c5/8) a4/4. r/8 |
+      fl: |
+        r/1 | r/1 | r/1 | f (g4/4. bb4/8) d5/4 f#5/4 | (eb5/4. c5/8) a4/4. r/8 |
+      cor: |
+        r/1 | r/1 | r/1 | r/1 | f (g3/4. bb3/8) d4/4 d4/4 |
+      solo: |
+        r/1 | r/1 | mf (bb4/16 g4 eb4 g4 bb4 eb5 g5 eb5) (d5 a4 f#4 a4 d5 f#5 a5 f#5) |
+        f (g5 eb5 bb4 eb5 g5 bb5 g5 eb5) (f#5 d5 a4 d5 f#5 a5 c6 a5) | (bb5 g5 eb5 g5 bb5 g5 eb5 bb4) (a4 d5 f#5 a5 c6 a5 f#5 d5) |
+
+  - name: Nad dominantą
+    label: Kulminacja i urwany takt
+    sky: storm
+    bars: 4
+    tempo: 138 138 134 122 > 104
+    pause: 0.35
+    voices:
+      solo: |
+        ff (g4/16 bb4 eb5 g5 bb5 g5 eb5 g5) bb5/8! g5! eb5! g5! | (g4/16 bb4 e5 g5 bb5 g5 e5 g5) c#6/8! bb5! g5! e5! |
+        (a4/16 c#5 e5 g5 bb5 a5 g5 a5) (bb5 a5 g5 a5 bb5 c6 b5 c6) | c#6/2! r/2 |
+      vn1: |
+        f eb5/4! eb5! g5! eb5! | e5! e5! g5! bb5! | ff a5/2%16 bb5/2%16 | c#6/2! r/2 |
+      vn2: |
+        f [g4 bb4]/4! [g4 bb4]! [bb4 eb5]! [g4 bb4]! | [g4 bb4]! [g4 bb4]! [bb4 e5]! [g4 e5]! | ff [g4 c#5]/2%16 [g4 e5]/2%16 | [g4 e5]/2! r/2 |
+      va: |
+        f [g3 eb4]/1%8 | [g3 e4]/1%8 | ff [e3 c#4]/1%8 | [e3 c#4]/2! r/2 |
+      vc: |
+        f g2/8 bb2 eb3 bb2 g3 eb3 bb2 g2 | g2 bb2 e3 bb2 g3 e3 bb2 g2 | ff a2/1 | a2/2! r/2 |
+      cb: |
+        f g1/2 g1 | g1 g1 | ff a1/1 | a1/2! r/2 |
+      cor: |
+        f bb3/2 eb4/2 | bb3/2 e4/2 | ff [a3 e4]/1 | [a3 c#4]/2 r/2 |
+      ob: |
+        f g5/2 bb5 | g5 bb5 | ff a5/2 g5 | g5/2 r/2 |
+      fl: |
+        f bb5/2 bb5 | bb5 c#6 | ff e6/2 e6 | e6/2 r/2 |
+      ti: |
+        r/1 | mp a2/1%32 < | a2/1%32 ff | a2/2%32 r/2 |
+
+  - name: Repryza
+    label: Temat wraca w całej orkiestrze
+    like: Tutti
+    bars: 7
+    tempo: 136 136 136 136 134 130 120 > 108
+    voices:
+      solo: |
+        r/1 | r/2 f (e5/16 f5 g5 a5 bb5 a5 g5 e5) | (f5 a5 f5 d5 a4 d5 f5 d5) (c#5 e5 g5 e5 c#5 a4 g4 e4) |
+        (d4 f4 a4 d5 f5 d5 a4 f4) (e4 a4 c#5 e5 a5 e5 c#5 a4) | (g4 bb4 d5 g5 bb5 g5 d5 bb4) (g4 d5 f5 g5 bb5 g5 f5 d5) |
+        (e5 g5 bb5 g5 e5 bb4 g4 e4) (a3 c#4 e4 g4 a4 c#5 e5 g5) | > f#5/2. mp r/4 |
+      vn1: |
+        ff (d5/4. f5/8) a5/4! c#6/4! | (bb5/4. g5/8) e5/4.! r/8 | (f5/4 e5/8 d5) c#5/4! e5/4! | a4/2 a5/4.! r/8 |
+        (bb5/4. a5/8) g5/4! f5/4! | (e5/8 f5 g5 e5) c#5/4! e5/4! | > d5/2. p r/4 |
+      vn2: |
+        ff (d4/4. f4/8) a4/4! c#5/4! | (bb4/4. g4/8) e4/4.! r/8 | (f4/4 e4/8 d4) c#4/4! e4/4! | a3/2 a4/4.! r/8 |
+        (bb4/4. a4/8) g4/4! f4/4! | (e4/8 f4 g4 e4) c#4/4! e4/4! | > d4/2. p r/4 |
+      va: |
+        f [f3 a3]/2.%8 [e3 g3]/4%8 | [g3 bb3]/2%8 [g3 c#4]%8 | [a3 d4]%8 [g3 c#4]%8 | [a3 d4]%8 [a3 c#4]%8 | [bb3 d4]/1%8 |
+        [bb3 d4]/2%8 [g3 c#4]%8 | > a3/2. p r/4 |
+      vc: |
+        ff d3/8 a2 d3 a2 d3 a2 c#3 a2 | g2 bb2 d3 bb2 a2 c#3 e3 c#3 | f3 d3 a2 d3 e3 c#3 a2 c#3 | a2 d3 f3 d3 a2 c#3 e3 a3 |
+        g3 d3 bb2 d3 f3 d3 bb2 d3 | e3 bb2 g2 bb2 a2 c#3 e3 a2 | > d3/2. p r/4 |
+      cb: |
+        ff d2/4 d2 d2 a1 | g1/2 a1 | f2 e2 | a1 a1 | g1 f2 | e2 a1 | > d2/2. p r/4 |
+      cor: |
+        f a3/2. a3/4 | bb3/2 a3 | a3 a3 | a3 e3 | d4 d4 | bb3 a3 | > a3/2. p r/4 |
+      fl: |
+        f a5/2. g5/4 | g5/2 g5/4. r/8 | a5/2 g5/2 | a5/2 e5/4. r/8 | g5/2 bb5/2 | bb5/2 g5/2 | > f#5/2. p r/4 |
+      ob: |
+        ff (d5/4. f5/8) a5/4 c#6/4 | (bb5/4. g5/8) e5/4. r/8 | (f5/4 e5/8 d5) c#5/4 e5/4 | a4/2 a5/4. r/8 |
+        (bb5/4. a5/8) g5/4 f5/4 | (e5/8 f5 g5 e5) c#5/4 e5/4 | > d5/2. p r/4 |
+
+  - name: Drugi temat w D-dur
+    label: Drugi temat, teraz w D-dur
+    bars: 8
+    tempo: 104 106 108 110 114 112 100 84 > 70
+    voices:
+      solo: |
+        mp (a4/2. < f#4/4) mf | (d4/2 > b3/2) mp | (c#4/4 < e4/4 g4/2) mf | (f#4/2 a4/4 b4/4) |
+        < (g5/2 e5/4 b4/4) f | (c#5/4. d5/8 e5/4 g5/4) | (f#5/4 a5/4) (g5/4. e5/8) | ff a5/1 |
+      fl: |
+        r/1 | r/2 p (d5/4 g5/4) | (e5/2 c#5/2) | (d5/2 > d#5/2) pp | r/1 | r/1 | mf (a5/2 < g5/2) | ff f#5/2. r/4 |
+      ob: |
+        r/2 p (f#4/4 a4/4) | b4/1 | (g4/2 a4/2) | a4/1 | r/1 | mf (g4/2 < a4/2) | a4/1 | ff d5/2. r/4 |
+      ar: |
+        mp [d3 f#3 a3 d4 f#4]/1@fala | [g2 d3 g3 b3 d4]/1@fala | [c#3 e3 g3 a3 e4]/1@fala | [d3 f#3 a3 d4]/2@pol [d#3 f#3 a3 b3]/2@pol |
+        < [e3 g3 b3 e4 g4]/1@fala | [a2 e3 g3 c#4 e4]/1@fala mf | [a2 f#3 a3 d4]/2@pol [a2 e3 g3 c#4]/2@pol | ff [a2 d3 f#3 a3 d4]/1@fala |
+      vn2: |
+        r/1 | r/1 | r/1 | r/1 | mp [g4 b4]/1 | [g4 a4]/1 | < [f#4 a4]/2 [e4 g4]/2 | ff [f#4 a4]/2. r/4 |
+      va: |
+        pp d4/1 | d4/1 | c#4/1 | (d4/2 b3/2) | mp e4/1 | e4/1 | < d4/2 c#4/2 | ff d4/2. r/4 |
+      vc: |
+        p (d3/2. e3/8 f#3/8) | (g3/2. f#3/8 g3/8) | (a3/2 e3/2) | (f#3/2 a3/2) | mp (b3/2 g3/4 e3/4) | (a3/2. g3/4) | < (f#3/2 g3/4 e3/4) | ff [a2 a3]/2. r/4 |
+      cb: |
+        p d2/1 | g1/1 | c#2/1 | d2/2 d#2/2 | e2/1 | a1/1 | a1/1 < | ff a1/2. r/4 |
+      cor: |
+        r/1 | r/1 | r/1 | r/1 | p b3/1 | a3/1 | < a3/1 | ff [a3 d4]/2. r/4 |
+      ti: |
+        r/1 | r/1 | r/1 | r/1 | r/1 | r/1 | p a2/1%32 < | ff a2/2. r/4 |
+
+  - name: Kadencja
+    label: "Kadencja solisty. Orkiestra je kanapki"
+    sky: alone
+    bars: 13
+    tempo: 72 60 66 56 60 84 100 116 126 96 60 66 60 > 60
+    pause: 0.05
+    voices:
+      solo: |
+        f (g5/16 f5 e5 d5 c#5 bb4 a4 g4) (f4 e4 d4 c#4 bb3 a3 g3/8) |
+        mp (d4/4 < f4/4 a4/4 c#5/4) mf | (bb4/4 > g4/4) e4/4. p r/8 |
+        pp (d5/4 < f5/4 a5/4 c#6/4) mp | (bb5/4 > g5/4) e5/4. pp r/8 |
+        p (a3/16 f4 a4 d5 a4 f4 a4 f4) (a3 f4 d5 f5 d5 f4 d5 f4) |
+        < (a3 d5 f5 a5 f5 d5 f5 d5) (a3 g4 e5 c#6 e5 g4 e5 g4) |
+        mf (bb3 g4 d5 bb5 d5 g4 d5 g4) (g3 e4 bb4 g5 bb4 e4 bb4 e4) |
+        (a3 e4 c#5 e5 c#5 e4 c#5 e4) f (a3 c#4 e4 g4 bb4 c#5 e5 g5) |
+        ff (bb5/8 a5 bb5 c6) c#6/2! |
+        r/8 mp (c#6/8 bb5 g5 > e5/8 c#5 bb4 g4) p |
+        (f4/8 e4 f4 a4) < (d5 f5 e5 a4) mf |
+        e5^f5/2.+8 < c#5/16 d5/16 f |
+
+  - name: Koda
+    label: Motto traci po jednym dźwięku na takt
+    bars: 10
+    tempo: 140 140 140 140 140 142 142 138 100 126 > 126
+    pause: 0.4
+    voices:
+      vn1: |
+        ff d5/8! f5! a5! c#6! bb5! g5! e5! r | d5/8! f5! a5! c#6! bb5! g5! r/4 | d5/8! f5! a5! c#6! bb5! r/4. | d5/8! f5! a5! c#6! r/2 |
+        d5/8! f5! a5! r r/2 | d5/8! f5! r/2. | d5/8! r r/2. | p [e5 g5]/1 < | ff [e5 g5]/2. r/4 | [d5 f5]/4! r r/2 |
+      vn2: |
+        ff d4/8! f4! a4! c#5! bb4! g4! e4! r | d4! f4! a4! c#5! bb4! g4! r/4 | d4/8! f4! a4! c#5! bb4! r/4. | d4/8! f4! a4! c#5! r/2 |
+        d4/8! f4! a4! r r/2 | d4/8! f4! r/2. | d4/8! r r/2. | p [bb4 c#5]/1 < | ff [bb4 c#5]/2. r/4 | [a4 d5]/4! r r/2 |
+      va: |
+        ff d3/8! f3! a3! c#4! bb3! g3! e3! r | d3! f3! a3! c#4! bb3! g3! r/4 | d3/8! f3! a3! c#4! bb3! r/4. | d3/8! f3! a3! c#4! r/2 |
+        d3/8! f3! a3! r r/2 | d3/8! f3! r/2. | d3/8! r r/2. | p [e3 g3]/1 < | ff [e3 g3]/2. r/4 | [f3 d4]/4! r r/2 |
+      vc: |
+        ff d3/8! f3! a3! c#4! bb3! g3! e3! r | d3! f3! a3! c#4! bb3! g3! r/4 | d3/8! f3! a3! c#4! bb3! r/4. | d3/8! f3! a3! c#4! r/2 |
+        d3/8! f3! a3! r r/2 | d3/8! f3! r/2. | d3/8! r r/2. | p a2/1 < | ff a2/2. r/4 | [d2 a2]/4! r r/2 |
+      cb: |
+        ff d2/8! f2! a2! c#3! bb2! g2! e2! r | d2! f2! a2! c#3! bb2! g2! r/4 | d2/8! f2! a2! c#3! bb2! r/4. | d2/8! f2! a2! c#3! r/2 |
+        d2/8! f2! a2! r r/2 | d2/8! f2! r/2. | d2/8! r r/2. | p a1/1 < | ff a1/2. r/4 | d2/4! r r/2 |
+      cor: |
+        ff d3/8! f3! a3! c#4! bb3! g3! e3! r | d3! f3! a3! c#4! bb3! g3! r/4 | d3/8! f3! a3! c#4! bb3! r/4. | d3/8! f3! a3! c#4! r/2 |
+        d3/8! f3! a3! r r/2 | d3/8! f3! r/2. | d3/8! r r/2. | p a3/1 < | ff a3/2. r/4 | [a3 d4]/4! r r/2 |
+      solo: |
+        r/1 | r/2. f (e5/16 f5 g5 a5) | r/2 r/8 (c#5/16 d5 e5 f5 g5 a5) | r/2 (a4/16 bb4 c#5 d5 e5 f5 g5 a5) |
+        r/4. (e4/16 g4 a4 bb4 c#5 e5 g5 a5 bb5 a5) | r/4 (d4/16 f4 a4 d5 f5 a5 f5 d5 a4 d5 f5 a5) |
+        r/8 ff d5! e5! f5! g5! a5! bb5! c#6! | c#6/1 | c#6/2. r/4 | a5/4! r r/2 |
+      fl: |
+        ff d5/8! f5! a5! c#6! bb5! g5! e5! r | r/1 | r/1 | r/1 | r/1 | r/1 | r/1 | p e6/1 < | ff e6/2. r/4 | f5/4! r r/2 |
+      ob: |
+        ff d5/8! f5! a5! c#6! bb5! g5! e5! r | r/1 | r/1 | r/1 | r/1 | r/1 | r/1 | p g5/1 < | ff g5/2. r/4 | a5/4! r r/2 |
+      ti: |
+        ff d2/4! r r/2 | d2/4! r r/2 | d2/4! r r/2 | d2/4! r r/2 | d2/4! r r/2 | d2/4! r r/2 | d2/4! r r/2 | p a2/1%32 < | ff a2/2.%32 r/4 | d2/4! r r/2 |

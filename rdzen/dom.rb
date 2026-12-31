@@ -92,6 +92,20 @@ class Node
   end
   alias get_attribute []
   alias set_attribute []=
+  # Parametry sceny nie wymagają ponownego przesyłania dzieci i obrazów.
+  def patch(fields)
+    fields.each do |name,value|
+      key = name.to_s
+      next if attributes.key?(key) && self[key] == value
+      if key.start_with?('on_') || %w[id class value href pixels palette w h].include?(key)
+        self[key] = value
+      else
+        attributes[key] = value
+        view.changed(self,:attributes,key,fast: true)
+      end
+    end
+    self
+  end
   def has_attribute(key) = attributes.key?(key.to_s)
   def remove_attribute(key)
     attributes.delete(key.to_s)
@@ -247,7 +261,11 @@ class Node
   def create_text_node(text) = Node.new(view,'#text',{},text.to_s)
   def body = query_selector('body')
   def focus = view.emit('focus',node: uid)
-  def notes(t0,notes,title: '') = view.emit('notes',node: uid,t0:,notes:,title:)
+  def request_pointer_lock = view.lock_pointer(self)
+  def pointer_lock_element = view.pointer_lock_element
+  def exit_pointer_lock = view.lock_pointer(nil)
+  def notes(t0,notes,title: '',hall: 0) = view.emit('notes',node: uid,t0:,notes:,title:,hall:)
+  def mix(gains) = view.emit('mix',node: uid,gains: gains.is_a?(Hash) ? gains : {'*'=>gains})
   def on_click=(fn)
     remove_attribute('on_click') if has_attribute('on_click')
     remove_event_listener('click',@click) if @click

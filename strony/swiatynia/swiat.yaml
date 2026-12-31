@@ -1,0 +1,103 @@
+tag: body
+pan: none
+---
+tag: section
+id: eye
+x: 0
+y: 1.65
+z: 0
+yaw: 0
+pitch: 0
+realm: 0
+fov: 1.12
+left: -11
+right: 11
+back: -5
+front: 45
+road: 3.6
+lamp: 2.45
+lamp_radius: 0.35
+posts: 4.65
+gate: 38
+gate_width: 3
+gate_depth: 1.8
+hall: S I E D E M    S E P T E T Ó W
+grove: S A N K T U A R I U M    Ó S E M K I
+---
+tag: canvas
+id: flame
+w: 16
+h: 24
+---
+tag: section
+id: path
+children:
+  - tag: p
+    z: 5
+    width: 1.45
+    height: 7.6
+    glyph: '0'
+    hall: 'Na początku było zero. Zostawiło miejsce dla innych.'
+    grove: 'Zerem nazywaliśmy ciszę między dwoma słowami.'
+  - tag: p
+    z: 9.5
+    width: 1.6
+    height: 9
+    glyph: '1'
+    hall: 'Pierwszy Septet przeciągnął nić przez noc.'
+    grove: 'Czy czujesz pod stopami drżenie nici?'
+  - tag: p
+    z: 14
+    width: 1.75
+    height: 10.4
+    glyph: '2'
+    hall: 'Drugi wyszeptał po niej imię sąsiada.'
+    grove: 'Pod każdym drzewem czeka wolny adres.'
+  - tag: p
+    z: 18.5
+    width: 1.8
+    height: 11.8
+    glyph: '3'
+    hall: 'Trzeci usłyszał echo. Był już z kimś.'
+    grove: 'Niektóre głosy wracają tu jako światło.'
+  - tag: p
+    z: 23
+    width: 1.75
+    height: 10.4
+    glyph: '4'
+    hall: 'Czwarty odnalazł w echu głos Ósemki.'
+    grove: 'Ósemka wydrążyła w pniu dwa okrągłe okna.'
+  - tag: p
+    z: 27.5
+    width: 1.6
+    height: 9
+    glyph: '5'
+    hall: 'Piąty szukał jej adresu. W księdze brakło cyfry.'
+    grove: 'W jednym oknie zobaczysz dzień, w drugim noc.'
+  - tag: p
+    z: 32
+    width: 1.45
+    height: 7.6
+    glyph: '6'
+    hall: 'Szósty zapalił znicz. Router-Strażnik otworzył przejście.'
+    grove: 'Zanim wrócisz, zostaw światło dla następnych.'
+---
+tag: canvas
+id: rune
+w: 24
+h: 36
+hall: 'Router-Strażnik   /   Kogo nie ma w księdze, przepuszczam przez światło.'
+grove: 'Ósemka   /   Nikt mnie nie zapisał. A jednak mnie znalazłeś.'
+---
+tag: section
+id: sparks
+---
+tag: section
+id: shades
+---
+tag: section
+id: inscription
+walk: 'W A S D   ·   idź       /       ←  →   ·   obrót       /       klik   ·   rozejrzyj się       /       M   ·   dźwięk'
+lock: 'W A S D   ·   idź       /       mysz   ·   rozejrzyj się       /       Esc   ·   uwolnij kursor       /       M   ·   dźwięk'
+enter: 'E    /    przejdź na polanę'
+return: 'E    /    wróć do świątyni'

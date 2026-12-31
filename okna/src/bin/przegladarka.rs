@@ -1,6 +1,8 @@
 use eframe::egui::*;
 #[path = "browser/address.rs"]
 mod address;
+#[path = "browser/input.rs"]
+mod input;
 use address::{Address, visible};
 use okna::{Client, id, list, page::Page, s};
 use serde_json::{Value, json};
@@ -75,6 +77,22 @@ impl Options {
                     o.shots = if o.after.len() > 1 { 1 } else { 0 };
                 }
                 "--trace" => o.trace = std::fs::File::create(next()).ok(),
+                "--key" => {
+                    let arg = next();
+                    let (key, span) = arg.split_once('@').expect("KLAWISZ@OD:DO");
+                    let key = Key::from_name(key).expect("nieznany klawisz");
+                    let (start, end) = span.split_once(':').expect("OD:DO");
+                    for (at, pressed) in [(start, true), (end, false)] {
+                        o.script.push_back((at.parse().unwrap(), vec![Event::Key {
+                            key, physical_key: Some(key), pressed, repeat: false, modifiers: Modifiers::NONE,
+                        }]));
+                    }
+                }
+                "--look" => {
+                    let arg = next();
+                    let (xy, t) = arg.split_once('@').expect("DX,DY@SEKUNDY");
+                    o.script.push_back((t.parse().unwrap(), vec![Event::MouseMoved(point(xy).to_vec2())]));
+                }
                 "--inspector" => o.inspector = true,
                 "--click" => {
                     let arg = next();
@@ -156,7 +174,12 @@ struct App {
     restore: Value,
     restore_muted: bool,
     playing: bool,
+    /// Zegar partytury w sekundach: staje razem z symulacją.
+    clock: f64,
+    frame: Instant,
     hidden: bool,
+    locked: Option<u64>,
+    focused: bool,
 }
 impl App {
     fn new(ctx: &Context, mut opts: Options) -> Self {
@@ -181,7 +204,11 @@ impl App {
             restore: Value::Null,
             restore_muted: false,
             playing: true,
+            clock: 0.,
+            frame: Instant::now(),
             hidden: false,
+            locked: None,
+            focused: true,
         }
     }
     fn current(&self) -> &Value {
@@ -199,20 +226,31 @@ impl App {
     fn receive(&mut self, ctx: &Context, msg: Value) {
         let key = id(&msg["tab"]);
         match s(&msg["t"]) {
+            "pointer_lock" if key == self.active => {
+                self.pointer_lock(ctx, msg["node"].as_u64().map(|_| key));
+            }
             "devices" => self.devices = msg["devices"].clone(),
             "library" => self.library = msg,
             "sim" => {
                 self.playing = msg["playing"] == true;
                 self.audio.send(msg);
             }
-            "notes" => self.audio.send(msg),
+            "notes" => {
+                if let Some(tab) = self.tabs.get_mut(&key) {
+                    tab.page.view.scores.receive(&msg);
+                }
+                self.audio.send(msg)
+            }
+            "mix" => self.audio.send(msg),
             "audio_stop" => {
                 if let Some(tab) = self.tabs.get_mut(&key) {
                     tab.audible_until = None;
+                    tab.page.view.scores.clear();
                 }
                 self.audio.send(msg)
             }
             "disconnected" => {
+                self.pointer_lock(ctx, None);
                 if !self.disconnected {
                     let url = s(&self.current()["url"]).to_owned();
                     self.restore = self.current()["target"].clone();
@@ -221,9 +259,8 @@ impl App {
                     if !url.is_empty() {
                         self.opts.url = Some(url);
                     }
-                    for tab in self.tabs.keys() {
-                        self.audio.send(json!({"t":"audio_stop","tab":tab}));
-                        self.audio.send(json!({"t":"mute","tab":tab,"on":false}));
+                    for &tab in self.tabs.keys() {
+                        self.audio.forget(tab);
                     }
                     self.tabs.clear();
                     self.states = Value::Null;
@@ -239,8 +276,17 @@ impl App {
                 self.disconnected = false;
                 let prev = self.active;
                 self.active = id(&msg["active"]);
+                if prev != self.active {
+                    self.pointer_lock(ctx, None);
+                }
                 let previous = std::mem::replace(&mut self.states, msg["tabs"].clone());
-                self.tabs.retain(|k, _| list(&self.states).iter().any(|x| id(&x["id"]) == *k));
+                self.tabs.retain(|k, _| {
+                    let open = list(&self.states).iter().any(|x| id(&x["id"]) == *k);
+                    if !open {
+                        self.audio.forget(*k);
+                    }
+                    open
+                });
                 for x in list(&self.states) {
                     let tab = self.tabs.entry(id(&x["id"])).or_default();
                     let old = list(&previous).iter().find(|p| p["id"] == x["id"]);
@@ -254,6 +300,8 @@ impl App {
                         tab.questions.clear();
                         tab.prompt = None;
                         tab.page = Page::default();
+                        tab.page.view.scores.now = self.clock;
+                        self.audio.send(json!({"t":"mix","tab":x["id"],"node":null}));
                         tab.tools.reset();
                     }
                 }
@@ -349,7 +397,7 @@ impl App {
             "streaming" | "dried" if !tab.page.root.is_null() => {
                 tab.page.view.selected =
                     if self.opts.inspector && tab.tools.section == 0 { tab.tools.selected } else { 0 };
-                tab.page.show(ui, &self.client, self.active, !tab.questions.is_empty());
+                tab.page.show(ui, &self.client, self.active, self.locked.is_some() || !tab.questions.is_empty());
             }
             other => {
                 ui.add_space(ui.available_height() * 0.33);
@@ -391,6 +439,11 @@ impl eframe::App for App {
         if self.opts.script.front().is_some_and(|x| elapsed >= x.0) {
             input.events.extend(self.opts.script.pop_front().unwrap().1);
         }
+        // Podczas blokady surowe przesunięcia trafiają do strony. Ukryty kursor
+        // nie może kliknąć belki okna, nawet gdy X11 dosunie go do krawędzi.
+        if self.locked.is_some() {
+            input.events.retain(|e| !matches!(e, Event::PointerMoved(_) | Event::PointerButton { .. }));
+        }
     }
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let began = self.start.elapsed().as_secs_f32();
@@ -402,8 +455,12 @@ impl eframe::App for App {
             self.client.send(json!({"t":"visibility","on":!hidden}));
         }
         if minimized {
+            self.page_input(&ctx, true);
             return;
         }
+        let step = std::mem::replace(&mut self.frame, Instant::now()).elapsed().as_secs_f64();
+        self.clock += if self.playing { step } else { 0. };
+        self.tabs.values_mut().for_each(|tab| tab.page.view.scores.now = self.clock);
         for i in 0..512 {
             if i == 511 {
                 ctx.request_repaint();
@@ -426,6 +483,7 @@ impl eframe::App for App {
             if self.tabs[&self.active].questions.is_empty() {
                 self.shortcuts(&ctx)
             }
+            self.page_input(&ctx, hidden);
             let state = self.current().clone();
             Panel::top("belka")
                 .exact_size(87.)
@@ -486,7 +544,7 @@ impl eframe::App for App {
                 json!([h.node, c.x, c.y, size.x, size.y, h.frame.angle])
             }).collect();
             let work = (self.start.elapsed().as_secs_f32() - began) * 1000.;
-            let _ = writeln!(file, "{}", json!({"t":elapsed,"ms":work,"root":tab.page.root,"hits":hits}));
+            let _ = writeln!(file, "{}", json!({"t":elapsed,"ms":work,"locked":self.locked.is_some(),"steps":tab.page.program.as_ref().map(|p| p.1.get()),"root":tab.page.root,"hits":hits}));
         }
         if self.opts.shot.is_some()
             && let Some(after) = self.opts.after.front()
@@ -547,7 +605,7 @@ fn main() -> eframe::Result {
         .with_decorations(false);
     eframe::run_native(
         "Intranet 7",
-        eframe::NativeOptions { viewport, ..Default::default() },
+        eframe::NativeOptions { viewport, depth_buffer: 24, ..Default::default() },
         Box::new(move |cc| Ok(Box::new(App::new(&cc.egui_ctx, opts)))),
     )
 }

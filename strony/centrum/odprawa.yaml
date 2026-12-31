@@ -1,0 +1,73 @@
+tag: body
+pan: none
+---
+tag: section
+id: papers
+children:
+  - tag: p
+    topic: Adres usługi
+    parcel: '> 3.0.6.1.2:2:3'
+    order: 'W wykazie widnieje 3.0.6.1.2:2:3.'
+    check: 'Czy przesyłka trafi pod wskazany adres?'
+    accept: 1
+    why: 'Adres jest zgodny z wykazem. Zera w pięciu głównych cyfrach są dozwolone.'
+  - tag: p
+    topic: Droga na skróty
+    parcel: '> 3.0.6.1.2:2:0'
+    order: 'Nadawca chce dotrzeć do wszystkich usług naraz.'
+    check: 'Czy można wysłać pakiet na taki podadres?'
+    accept: 0
+    why: 'Po dwukropku zero oznacza zakres uprawnień. Pakiet potrzebuje konkretnego celu.'
+  - tag: p
+    topic: Zmiana nazwy
+    parcel: 'me   →   1.0.0.0.1:4'
+    order: 'Zatwierdzono me pod adresem 1.0.0.0.1:2.'
+    check: 'Bez potwierdzenia zmiany przyjąć nową propozycję?'
+    accept: 0
+    why: 'Zgoda dotyczy pary nazwa–adres. Nowa zgoda zastąpiłaby poprzedni adres.'
+  - tag: p
+    topic: Podpis certyfikatu
+    parcel: '> koncert łąka wp'
+    order: 'Adres wygląda znajomo. Okno zgłasza zły podpis.'
+    check: 'Czy dokument spełnia wymóg poprawnego podpisu?'
+    accept: 0
+    why: 'Znajoma nazwa nie poprawia podpisu. Wróć do poprzedniej strony.'
+  - tag: p
+    topic: Własne urządzenie
+    parcel: '> proba'
+    order: 'Karta pracuje na serwerze me w sieci izbi.'
+    check: 'Czy otworzy jego usługę proba bez pytania o nazwę?'
+    accept: 1
+    why: 'Jedno słowo wybiera lokalną usługę. Ruch pozostaje na tym urządzeniu.'
+  - tag: p
+    topic: Granica podsieci
+    parcel: '> proba me'
+    order: 'Karta jest w sieci pl. Cel to proba na me w izbi.'
+    check: 'Czy taki skrót jednoznacznie wskazuje cel w izbi?'
+    accept: 0
+    why: 'Dwa słowa wskazują własną podsieć. Użyj pełnego adresu > proba me izbi.'
+  - tag: p
+    topic: Dziwna etykieta
+    parcel: '> #{exit!} kod wp'
+    order: 'Nazwa usługi przypomina polecenie Ruby.'
+    check: 'Czy wolno odczytać ją jako zwykłą nazwę?'
+    accept: 1
+    why: 'Tekst adresu nigdy nie trafia do interpretera. To nazwa strony z wyłącznikiem.'
+---
+tag: section
+id: docket
+---
+tag: canvas
+id: seal
+w: 88
+h: 88
+scale: 1
+---
+tag: section
+id: hold
+---
+tag: section
+id: pass
+---
+tag: section
+id: next

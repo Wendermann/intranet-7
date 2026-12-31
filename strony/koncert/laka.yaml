@@ -1,0 +1,166 @@
+tag: body
+pan: none
+---
+tag: section
+id: sky
+pointer: none
+hour: 0
+storm: 0
+fog: 0
+stars: 0
+sun: 0
+alone: 0
+down: 1
+---
+tag: section
+id: snail
+kind: balloon
+name: róg
+sign: 14
+said: 0
+one: rog
+two: ''
+three: ''
+x: -505
+r: 60
+h: 140
+mouth: 17
+stripes: 10
+near: 3
+wide: 62
+---
+tag: section
+id: hens
+kind: balloon
+name: skrzypce, altówki
+sign: 58
+said: 0
+one: skrzypce
+two: altowki
+three: skrzypce_spic
+x: -340
+r: 72
+h: 146
+mouth: 20
+stripes: 16
+near: 3
+wide: 92
+---
+tag: section
+id: heron
+kind: balloon
+name: flet
+sign: 14
+said: 0
+one: flet
+two: ''
+three: ''
+x: -180
+r: 46
+h: 158
+mouth: 14
+stripes: 8
+near: 3
+wide: 54
+---
+tag: section
+id: goat
+kind: balloon
+name: obój
+sign: 16
+said: 0
+one: oboj
+two: ''
+three: ''
+x: 178
+r: 52
+h: 140
+mouth: 15
+stripes: 12
+near: 3
+wide: 54
+---
+tag: section
+id: bear
+kind: balloon
+name: wiolonczele, bas
+sign: 54
+said: 0
+one: wiolonczele
+two: kontrabas
+three: wiolonczele_pizz
+x: 322
+r: 74
+h: 142
+mouth: 22
+stripes: 14
+near: 3
+wide: 96
+---
+tag: section
+id: mouse
+kind: balloon
+name: harfa i kotły
+sign: 42
+said: 0
+one: harfa
+two: kotly
+three: ''
+x: 468
+r: 62
+h: 138
+mouth: 19
+stripes: 10
+near: 3
+wide: 92
+---
+tag: section
+id: fox
+kind: balloon
+name: skrzypce solo
+sign: 44
+said: 0
+one: skrzypce_solo
+two: ''
+three: ''
+x: 0
+r: 76
+h: 168
+mouth: 20
+stripes: 14
+near: 3
+wide: 66
+---
+tag: section
+id: bulbs
+pointer: none
+eight: 0
+children:
+  - {tag: small, text: 'd'}
+  - {tag: small, text: 'e'}
+  - {tag: small, text: 'f'}
+  - {tag: small, text: 'g'}
+  - {tag: small, text: 'a'}
+  - {tag: small, text: 'b'}
+  - {tag: small, text: 'cis'}
+  - {tag: small, text: '8'}
+---
+tag: section
+id: village
+---
+tag: section
+id: sock
+vol: 4
+children: [{tag: p, text: Wiatr 4 z 6}]
+---
+tag: section
+id: sign
+pointer: none
+children:
+  - {tag: h1, text: Łąka}
+  - {tag: p, text: Balony stygną}
+  - {tag: small, text: Zaraz się zacznie}
+---
+tag: section
+id: talk
+pointer: none

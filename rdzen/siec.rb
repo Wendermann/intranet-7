@@ -7,7 +7,7 @@ class Network
 
   def initialize(config, clock, &report)
     @config, @clock, @report = config, clock, report || proc {}
-    @nodes, @links, @arp, @learned, @pdus, @busy = {}, {}, {}, {}, {}, {}
+    @nodes, @links, @arp, @learned, @pdus, @busy, @checked = {}, {}, {}, {}, {}, {}, {}
     @number = 0
     @in_flight = {}
     @macs = {}
@@ -62,6 +62,7 @@ class Network
 
   def rebuild
     @epoch = @epoch.to_i + 1
+    @checked.clear
     @busy.clear
     @arp.clear
     @learned.clear
@@ -269,9 +270,36 @@ class Network
   end
 
   def invalid?(p)
-    p[:kind] == 'DANE' && Crypto.sha(Crypto.decrypt(p[:payload])) != p[:sha]
-  rescue KeyError,RuntimeError
-    true
+    return false unless p[:kind] == 'DANE'
+    key = [p[:payload], p[:sha]]
+    hit = @checked[key]
+    return hit unless hit.nil?
+    bad = begin
+      Crypto.sha(Crypto.decrypt(p[:payload])) != p[:sha]
+    rescue KeyError, RuntimeError
+      true
+    end
+    @checked.shift if @checked.size >= 256
+    @checked[key] = bad
+  end
+
+  CLIP = 900
+  def self.clip_text(text, limit = CLIP)
+    s = text.to_s
+    return s if s.length <= limit
+    "#{s[0, limit]}\n… pominięto #{s.length - limit}"
+  end
+
+  def self.clip_pdu(pdu)
+    return pdu unless pdu
+    clipped = pdu.dup
+    clipped[:plain] = clip_text(pdu[:plain])
+    clipped[:cipher] = clip_text(pdu[:cipher])
+    clipped[:layers] = Array(pdu[:layers]).map do |layer|
+      fields = Array(layer[:fields]).map { |k,v| [k, clip_text(v)] }
+      layer.merge(fields:)
+    end
+    clipped
   end
 
   def wire(a,hop,path,p,source = a,&done)

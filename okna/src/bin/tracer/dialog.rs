@@ -255,6 +255,20 @@ impl Device {
         }
     }
 }
+fn clip_text(text: &str) -> String {
+    const LIMIT: usize = 900;
+    if text.contains("pominięto") {
+        return text.to_owned();
+    }
+    let count = text.chars().count();
+    if count <= LIMIT {
+        text.to_owned()
+    } else {
+        let kept: String = text.chars().take(LIMIT).collect();
+        format!("{kept}\n… pominięto {}", count - LIMIT)
+    }
+}
+
 impl State {
     pub fn windows(&mut self, ctx: &Context, c: &Client) {
         if !self.dialog.key.is_empty() {
@@ -302,7 +316,7 @@ impl State {
                             .show(ui, |ui| {
                                 ui.columns(2, |cols| {
                                     for (i, key) in ["plain", "cipher"].into_iter().enumerate() {
-                                        cols[i].add(Label::new(RichText::new(s(&m[key])).monospace()).wrap());
+                                        cols[i].add(Label::new(RichText::new(clip_text(s(&m[key]))).monospace()).wrap());
                                     }
                                 });
                             });
@@ -318,7 +332,7 @@ impl State {
                                 if self.fields {
                                     for pair in list(&layer["fields"]) {
                                         if pair[0] != "Bloki" {
-                                            ui.monospace(format!("{}: {}", s(&pair[0]), s(&pair[1])));
+                                            ui.monospace(format!("{}: {}", s(&pair[0]), clip_text(s(&pair[1]))));
                                         }
                                     }
                                 } else {
@@ -341,7 +355,7 @@ impl State {
                                 }
                             }
                             if s(&m["cipher"]).is_empty() && !s(&m["plain"]).is_empty() {
-                                ui.monospace(s(&m["plain"]));
+                                ui.monospace(clip_text(s(&m["plain"])));
                             }
                         });
                 });

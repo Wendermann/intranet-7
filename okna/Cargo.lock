@@ -1778,6 +1778,7 @@ dependencies = [
 name = "okna"
 version = "0.7.0"
 dependencies = [
+ "bytemuck",
  "cpal",
  "eframe",
  "hound",

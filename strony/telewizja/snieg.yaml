@@ -1,0 +1,4 @@
+---
+tag: body
+children:
+  - {tag: p, text: 'Śnieg opada. Zaraz zza niego wyjdzie obraz.'}
